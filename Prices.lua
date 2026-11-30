@@ -83,6 +83,20 @@ function P.Get(itemID, setting)
   return nil
 end
 
+-- Optional PriceLog market observation API. Never treat asking prices or listed quantity as sales.
+-- Older PriceLog versions (or no PriceLog) continue to work exactly as before.
+function P.MarketSnapshot(itemID)
+  local pl = _G.KennyPriceLog
+  if type(pl) ~= "table" or type(pl.MarketSnapshot) ~= "function" then return nil end
+  local ok, m = pcall(pl.MarketSnapshot, itemID, 7)
+  if not ok or type(m) ~= "table" then return nil end
+  local count, lo, hi, med = C.SafeNumber(m.observations), C.SafeNumber(m.min), C.SafeNumber(m.max), C.SafeNumber(m.median)
+  local age = C.SafeNumber(m.ageSeconds)
+  if not (count and count >= 1 and count <= 200 and count == math.floor(count)
+    and lo and hi and med and lo > 0 and lo <= med and med <= hi and age and age >= 0 and age <= 7 * 86400) then return nil end
+  return { observations = count, min = lo, max = hi, median = med, ageSeconds = age }
+end
+
 function P.Installed()
   local out = {}
   for _, s in ipairs(P.list) do local ok, a = pcall(s.available); if ok and a then out[#out + 1] = s.label end end
