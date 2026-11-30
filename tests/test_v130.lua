@@ -498,4 +498,25 @@ for _, cmd in ipairs({ "mattip", "kmt", "pricelog", "kpl", "nflip", "neutralflip
     for i = 1, 5 do if _G["SLASH_" .. k .. i] == "/" .. cmd then M.check(false, "slash clash /" .. cmd) end end
   end
 end
+-- PriceLog market observations are optional and only shown on the expanded tooltip.
+M.check(P.MarketSnapshot(2589) == nil, "older PriceLog has no snapshot API")
+KennyPriceLog.MarketSnapshot = function(id, days)
+  if id == 2589 and days == 7 then return { observations = 3, min = 20, max = 40, median = 30, ageSeconds = 120 } end
+end
+local market = P.MarketSnapshot(2589)
+M.check(market and market.observations == 3 and market.median == 30, "valid optional PriceLog snapshot")
+tipLines = {}
+RM.AddTooltipLines(GameTooltip, 2589, true)
+local observed = table.concat(tipLines, "\n")
+M.check(observed:find("7-day AH asking prices (3 observations)", 1, true) and observed:find("not completed sales", 1, true), "expanded tooltip labels asking-price observations")
+tipLines = {}
+RM.AddTooltipLines(GameTooltip, 2589, false)
+M.check(not table.concat(tipLines, "\n"):find("7-day AH asking prices", 1, true), "short tooltip remains compact")
+KennyPriceLog.MarketSnapshot = function() error("broken plugin") end
+M.check(P.MarketSnapshot(2589) == nil, "broken provider is contained")
+KennyPriceLog.MarketSnapshot = function() return { observations = 3, min = 40, max = 20, median = 30, ageSeconds = 120 } end
+M.check(P.MarketSnapshot(2589) == nil, "invalid price range ignored")
+KennyPriceLog.MarketSnapshot = function() return { observations = 3, min = 20, max = 40, median = 30, ageSeconds = 8 * 86400 } end
+M.check(P.MarketSnapshot(2589) == nil, "old observation ignored")
+KennyPriceLog.MarketSnapshot = nil
 M.done("1.3.0")

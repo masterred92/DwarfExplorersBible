@@ -401,6 +401,12 @@ local function addLines(tooltip, itemID, expanded)
     return
   end
   if sell.price and sell.ageSeconds then tooltip:AddLine("  price seen " .. M.Ago(sell.ageSeconds) .. " ago", 0.6, 0.6, 0.6) end
+  local market = P.MarketSnapshot(itemID)
+  if market then
+    tooltip:AddLine(("  7-day AH asking prices (%d observations): %s - %s, median %s"):format(
+      market.observations, C.Money(market.min), C.Money(market.max), C.Money(market.median)), 0.6, 0.8, 0.8, true)
+    tooltip:AddLine("  PriceLog: last seen " .. M.Ago(market.ageSeconds) .. " ago; not completed sales", 0.6, 0.6, 0.6, true)
+  end
   if have then
     for _, h in ipairs(have.holders) do
       if not h.isMe then tooltip:AddLine(("  %s: %d (%d bags, %d bank)"):format(h.name, h.bags + h.bank, h.bags, h.bank), 0.6, 0.8, 0.6) end
