@@ -2,6 +2,13 @@
 
 # Dwarf Explorer's Bible (WoW: Forever) v1.3.0
 
+[![MasterRed](https://img.shields.io/badge/MasterRed-Play%20smarter%20%7C%20Know%20more-DB353A?labelColor=141416)](https://github.com/masterred92) ![Independent developer](https://img.shields.io/badge/Independent-Developer-E7E7EA?labelColor=141416)
+
+**Explore material-to-recipe chains, available auction prices and potential crafting profit.**
+
+[Explore the MasterRed addon collection](https://github.com/masterred92)
+
+
 [![Tests](https://github.com/masterred92/DwarfExplorersBible/actions/workflows/tests.yml/badge.svg)](https://github.com/masterred92/DwarfExplorersBible/actions/workflows/tests.yml) [![WoW: Forever](https://img.shields.io/badge/WoW%3A%20Forever-Interface%2016001-c8a165)](https://github.com/masterred92/DwarfExplorersBible/blob/main/DwarfExplorersBible.toc) [![Release](https://img.shields.io/github/v/release/masterred92/DwarfExplorersBible?label=release)](https://github.com/masterred92/DwarfExplorersBible/releases) [![License: MIT](https://img.shields.io/github/license/masterred92/DwarfExplorersBible)](https://github.com/masterred92/DwarfExplorersBible/blob/main/LICENSE)
 
 **What can I make with this?** Pick any material and Dwarf Explorer's Bible shows every recipe that uses it, what each one is worth at the auction house right now, and where the result goes next.
@@ -95,3 +102,8 @@ MIT. Written from scratch; no code copied from other addons. Free, no paid featu
 
 ## Development
 `tests/run.sh [path-to-wow-ui-source-forever]` runs `luac -p`, luacheck, the mock-client tests (every price source is mocked) and (with a path) an API check against Blizzard's Forever UI source. GitHub Actions runs the tests on every push. `tools/fetch_hotfixes.py <build> <Table> <out.json>` downloads that build's server hotfixes for one table, and `tools/gen_data.py <csv-dir> --build <build> --hotfixes <dir> [--vendor data.json]` regenerates `Data.lua` from the client tables with the hotfixes applied (the header comment in `gen_data.py` lists the tables; `--list-hidden` prints the item IDs whose ItemSparse hotfixes to fetch). `tools/gen_baseline_prices.py <snapshot.json>` regenerates `BaselinePrices.lua` from a Forever auction snapshot. Pushing a `v*` tag packages a full release with [BigWigsMods/packager](https://github.com/BigWigsMods/packager) and publishes it to CurseForge, Wago Addons and GitHub Releases (project IDs are in the TOC).
+
+## More from MasterRed
+
+- [Price Log](https://github.com/masterred92/PriceLog)
+- [Mat Tooltip](https://github.com/masterred92/MatTooltip)
