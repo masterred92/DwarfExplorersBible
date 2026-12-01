@@ -160,6 +160,13 @@ M.check(pl.buyAll.profit == nil and pl.buyAll.incomplete and pl.withBags.profit 
 plPrices[2589] = 33
 pl = RM.ProfitLines(bolt)
 M.check(pl.owned == 2 and not pl.single and pl.buyAll.cost == 66 and pl.withBags.cost == 0, "owned count and both cost lines")
+local be = RM.BreakEven(bolt)
+M.check(be and be.cost == 66 and be.expected == math.ceil(66 / (0.95 * (bolt.min + bolt.max) / 2)), "break-even includes AH cut and owned material replacement cost")
+local variable = RM.BreakEven({ min = 1, max = 3, reagents = { { id = 2589, n = 2 } } })
+M.check(variable and variable.conservative == 70 and variable.expected == 35 and variable.optimistic == 24, "variable yield break-even scenarios")
+plPrices[2589] = nil
+M.check(RM.BreakEven(bolt) == nil, "missing reagent prevents break-even")
+plPrices[2589] = 33
 setBag(0, { { 268415, 3 } }); M.fire("BAG_UPDATE_DELAYED"); M.advance(1)
 me.bank[2589] = nil; bump()
 pl = RM.ProfitLines(bolt)
