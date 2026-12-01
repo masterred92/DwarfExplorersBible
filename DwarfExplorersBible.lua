@@ -164,6 +164,21 @@ function M.Profit(r)
   return { cost = cost, value = value, profit = profit, missing = missing, incomplete = missing, unpriced = unpriced, ageSeconds = age }
 end
 
+-- Replacement-cost break-even per output unit, excluding refundable deposits and unsold listings.
+-- No product price is required; unknown reagent costs remain unknown.
+function M.BreakEven(r)
+  local cut = settings and settings.ahCut or 0.05
+  if type(cut) ~= "number" or cut < 0 or cut >= 1 or not r.min or not r.max or r.min <= 0 or r.max < r.min then return nil end
+  local cost = 0
+  for _, g in ipairs(r.reagents) do
+    local rp = M.Resolve(g.id, "buy")
+    if not rp.price then return nil end
+    cost = cost + rp.price * g.n
+  end
+  local function unit(yield) return math.ceil(cost / (yield * (1 - cut))) end
+  return { cost = cost, expected = unit((r.min + r.max) / 2), conservative = unit(r.min), optimistic = unit(r.max) }
+end
+
 -- Buy-all vs mats-in-bags, for one craft. buyAll = every reagent bought; withBags = only what your bags + bank
 -- don't cover (out of pocket). owned = reagent units you already hold toward this craft. single = true when you
 -- own none (show one line). A reagent you must buy with no known price makes that line incomplete (profit nil).
@@ -428,6 +443,12 @@ local function addLines(tooltip, itemID, expanded)
     local parts = {}
     for _, g in ipairs(r.reagents) do parts[#parts + 1] = g.n .. " " .. M.Name(g.id) end
     tooltip:AddLine("Made from: " .. table.concat(parts, ", ") .. " (" .. r.prof .. ((r.skill or 0) > 0 and (" " .. r.skill) or "") .. ")", 0.85, 0.85, 0.85, true)
+    local be = M.BreakEven(r)
+    if be then
+      tooltip:AddLine("  AH break-even per item: " .. C.Money(be.expected) ..
+        (be.conservative ~= be.expected and (" (low yield: " .. C.Money(be.conservative) .. ")") or ""), 0.6, 0.8, 0.8, true)
+      tooltip:AddLine("  Replacement cost; assumes all output sells, excludes lost deposits", 0.6, 0.6, 0.6, true)
+    end
     local A = ns.Alts
     local n = 0
     for _, row in ipairs(A and A.WhoCanCraft(r) or {}) do
