@@ -486,4 +486,17 @@ for _, file in ipairs({ "UI.lua", "UITabs.lua", "Shopping.lua", "Alts.lua", "See
   for ch in io.open(file):read("*a"):gmatch("[\194-\244][\128-\191]+") do if not okGlyph[ch] then bad = ch end end
   M.check(bad == nil, file .. ": every character is in FRIZQT (" .. tostring(bad) .. ")")
 end
+-- Polished freshness presentation: preserve source order but reject invalid future observations.
+local previousPL = KennyPriceLog
+KennyPriceLog = { GetLatest = function(id)
+  if id == 987654321 then return { p = 99, t = M.now + 60 } end
+  if id == 987654322 then return { p = 99, t = M.now - 4 * 86400 } end
+  if id == 987654323 then return { p = 99, t = 0 } end
+end }
+M.check(ns.Prices.Get(987654321, "pricelog") == nil, "future provider timestamp not used")
+M.check(RM.FreshnessBadge(987654322):find("stale", 1, true), "stale observation explicitly labelled")
+M.check(RM.FreshnessBadge(987654323):find("age unknown", 1, true), "undated observation explicitly labelled")
+KennyPriceLog = previousPL
+M.check(ns.Prices.Freshness({ price = 100, kind = "ah", ageSeconds = 60 }) == "fresh", "recent observation status")
+M.check(ns.Prices.Freshness({ price = 100, kind = "ah", source = "baseline" }) == "baseline", "baseline remains distinct")
 M.done("UI tabs (1.3.0)")

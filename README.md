@@ -1,19 +1,19 @@
 <p align="center"><img src="media/logo.png" alt="Dwarf Explorer's Bible logo" width="200"></p>
 
-# Dwarf Explorer's Bible (WoW: Forever) v1.4.0
+# Dwarf Explorer's Bible (WoW: Forever) v1.4.1
 
 New: `/deb nativeprofit` opts into a read-only native profession estimate, `/deb profits` ranks the current profession filter, and `/deb acquire <itemID> <quantity> <total copper>` records a weighted purchase average. Expanded tooltips include break-even prices. Estimates assume all output sells; actual remaining inventory cost is not inferred.
 
 [![MasterRed](https://img.shields.io/badge/MasterRed-Play%20smarter%20%7C%20Know%20more-DB353A?labelColor=141416)](https://github.com/masterred92) ![Independent developer](https://img.shields.io/badge/Independent-Developer-E7E7EA?labelColor=141416)
 
-**Explore material-to-recipe chains, available auction prices and potential crafting profit.**
+**Turn any material into a plan.** Discover recipes, compare estimated crafting returns, find vendors and farming spots, and build a shopping list across your characters. Designed for WoW: Forever.
 
 [Explore the MasterRed addon collection](https://github.com/masterred92)
 
 
 [![Tests](https://github.com/masterred92/DwarfExplorersBible/actions/workflows/tests.yml/badge.svg)](https://github.com/masterred92/DwarfExplorersBible/actions/workflows/tests.yml) [![WoW: Forever](https://img.shields.io/badge/WoW%3A%20Forever-Interface%2016001-c8a165)](https://github.com/masterred92/DwarfExplorersBible/blob/main/DwarfExplorersBible.toc) [![Release](https://img.shields.io/github/v/release/masterred92/DwarfExplorersBible?label=release)](https://github.com/masterred92/DwarfExplorersBible/releases) [![License: MIT](https://img.shields.io/github/license/masterred92/DwarfExplorersBible)](https://github.com/masterred92/DwarfExplorersBible/blob/main/LICENSE)
 
-**What can I make with this?** Pick any material and Dwarf Explorer's Bible shows every recipe that uses it, what each one is worth at the auction house right now, and where the result goes next.
+**What can I make with this?** Pick any material and Dwarf Explorer's Bible shows every recipe that uses it, estimated auction value from your available price sources, and where the result goes next.
 
 - **Pick a material:** Alt-click any item (bags, chat links, loot, the AH), type `/deb linen cloth`, paste a link, or use the search box. Results show as you type and match the start of words: "copp" finds Copper Bar and Handful of Copper Bolts.
 - **Every recipe that uses it:** profession, skill level (orange when it's above yours), the other reagents, and whether you know the recipe. "Show only" boxes (Known, My professions, Has a price) are remembered; only My professions is ticked at first.
@@ -35,8 +35,12 @@ New: `/deb nativeprofit` opts into a read-only native profession estimate, `/deb
 <p align="center"><img src="media/screenshots/banner.png" alt="Dwarf Explorer's Bible banner" width="560"></p>
 <p align="center"><img src="media/screenshots/mockup-guide.png" alt="Dwarf Explorer's Bible preview" width="560"></p>
 
+## Gallery guide
+
+Recommended order for genuine in-game captures: Materials (search and recipe list), crafting chain, farming/vendor callout, Shopping, Seeds, and Alts. Show current source and age labels when demonstrating estimated prices. The existing mockup-guide image above is an illustrative design preview, not a current in-game screenshot.
+
 ## Price sources
-Dwarf Explorer's Bible reads prices from whichever price addon you already use. The first source in your order that has a price wins:
+Dwarf Explorer's Bible reads prices from whichever price addon you already use. The first valid source in your order wins. Stale and undated estimates are explicitly labelled; future-dated provider observations are ignored:
 
 | Source | API used | Forever (16001) build |
 | --- | --- | --- |
