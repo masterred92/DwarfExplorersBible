@@ -39,7 +39,7 @@ local BRIGHT = { 0.45, 1.0, 0.50 }       -- "here" pills and tooltip lines
 local SHORT = { 1, 0.35, 0.35 }          -- shortage / alert
 local PROFIT = { 0.20, 1, 0.20 }
 -- Tab and card fills (spec section 1; contrast checked with UI Bot's contrast.py, all >= 4.5:1).
-local TAB = { active = { 0.14, 0.11, 0.05, 1 }, idle = { 0.08, 0.07, 0.05, 1 } }
+local TAB = { active = { 0.19, 0.145, 0.065, 1 }, idle = { 0.08, 0.07, 0.05, 1 } }
 local CARD = {
   here = { fill = { 0.06, 0.14, 0.08, 1 }, pill = { 0.10, 0.24, 0.12, 1 }, text = BRIGHT },
   away = { fill = { 0.09, 0.08, 0.05, 1 }, pill = { 0.15, 0.12, 0.06, 1 }, text = GOLD },
@@ -123,8 +123,10 @@ function M.FreshnessBadge(id)
     if r.t then return ("Forever baseline (%s %d)"):format(date("!%b", r.t), tonumber(date("!%d", r.t))) end
     return "Forever baseline"
   end
-  if r.ageSeconds then return ("%s %s ago"):format(r.label, M.Ago(r.ageSeconds)) end
-  return r.label or ""
+  if r.ageSeconds then
+    return ("%s %s ago%s"):format(r.label, M.Ago(r.ageSeconds), ns.Prices.Freshness(r) == "stale" and " · stale" or "")
+  end
+  return (r.label or "AH") .. " · age unknown"
 end
 
 -- Reagent line with what you hold: "6 Copper Bar (14)" white when you have enough, soft red when short, plus a
@@ -368,7 +370,7 @@ local function chainWidths(steps)
   for i, s in ipairs(steps) do
     local b = win.chain[i]
     b.name:SetText(M.Name(s.id)); b.sub:SetText(s.sub)
-    ws[i] = math.min(LAYOUT.chainStepMaxW, math.max(b.name:GetStringWidth() or 0, b.sub:GetStringWidth() or 0)) + 30
+    ws[i] = math.max(60, math.min(LAYOUT.chainStepMaxW, math.max(b.name:GetStringWidth() or 0, b.sub:GetStringWidth() or 0) + 30))
     total = total + ws[i] + (i > 1 and 20 or 0)
   end
   return ws, total
@@ -394,7 +396,6 @@ local function refreshChain()
   end
   local avail = LAYOUT.width - 28
   local ws, total = chainWidths(steps)
-  if total > avail and #steps > 3 then table.remove(steps); ws, total = chainWidths(steps) end   -- drop the deepest step first
   if total > avail then
     local scale = (avail - 20 * (#steps - 1)) / (total - 20 * (#steps - 1))
     for i = 1, #ws do ws[i] = math.max(60, math.floor(ws[i] * scale)) end
@@ -512,6 +513,8 @@ function M.Refresh()
     win.name:SetText(name); win.counts:SetText(counts)
     win.price:SetText(price .. (M.Price(id) and " |cffaaaaaaeach|r" or ""))
     win.priceFrom:SetText(M.FreshnessBadge(id))
+    local freshness = ns.Prices.Freshness(M.Resolve(id, "sell"))
+    setColor(win.priceFrom, freshness == "fresh" and BRIGHT or (freshness == "stale" or freshness == "baseline") and GOLD or MIST)
     if win.icon.SetTexture then win.icon:SetTexture(itemIcon(id) or "Interface\\Icons\\INV_Misc_QuestionMark") end
   end
   local badge = win.priceFrom:GetText() or ""
@@ -519,7 +522,7 @@ function M.Refresh()
   win.shopBtn:SetShown(id ~= nil and ns.Shopping ~= nil)
   if canLayout() then
     local bw = badge ~= "" and ((win.priceFrom:GetStringWidth() or 0) + 12) or 0
-    win.counts:SetWidth(LAYOUT.width - 68 - 16 - bw - 12)
+    win.counts:SetWidth(math.max(180, LAYOUT.width - 68 - 16 - math.min(bw, 238) - 12))
   end
   -- Breadcrumb: the item you came from (click to go back) and this one.
   local prev = state.history[#state.history]
@@ -541,8 +544,8 @@ function M.Refresh()
   local hint = M.FilterHint()
   win.hint:SetText(hint or ""); win.hint:SetShown(hint ~= nil)
   win.empty:SetText(M.EmptyText() or ""); win.empty:SetShown(M.EmptyText() ~= nil)
-  win.foot:SetText(("Prices from %s (/deb sources). Profit is after the %d%% AH cut."):format(
-    table.concat(ns.Prices.Installed(), ", "), math.floor((s.ahCut or 0.05) * 100 + 0.5)))
+  win.foot:SetText(("Estimates after %d%% AH cut. Prices: %s."):format(
+    math.floor((s.ahCut or 0.05) * 100 + 0.5), table.concat(ns.Prices.Installed(), ", ")))
   refreshCard(); refreshRows(); refreshChain(); refreshDrops()
 end
 
@@ -569,13 +572,27 @@ local function rowTooltip(row)
   end
   local pp, pl = M.Price(e.r.product)
   local lines = M.ProfitLines(e.r)
-  GameTooltip:AddDoubleLine("Reagent cost", C.Money(lines.buyAll.cost), 1, 0.82, 0)
+  GameTooltip:AddDoubleLine("Reagent cost (buy all)", lines.buyAll.incomplete and "incomplete" or C.Money(lines.buyAll.cost), 1, 0.82, 0)
   GameTooltip:AddDoubleLine("Sells for (after AH cut)", lines.value and (C.Money(lines.value) .. (pl and (" (" .. pl .. ")") or "")) or "no price", 1, 0.82, 0)
-  if lines.buyAll.profit then GameTooltip:AddDoubleLine("Profit (buy all)", C.Money(math.abs(lines.buyAll.profit)) .. (lines.buyAll.profit < 0 and " loss" or ""), 0.2, 1, 0.2) end
+  if lines.buyAll.profit then GameTooltip:AddDoubleLine("Est. profit (buy all)", moneyText(lines.buyAll.profit), 1, 0.82, 0) end
   if not lines.single and lines.withBags.profit then
-    GameTooltip:AddDoubleLine("Profit (using your bags)", C.Money(math.abs(lines.withBags.profit)) .. (lines.withBags.profit < 0 and " loss" or ""), 0.2, 1, 0.2)
+    GameTooltip:AddDoubleLine("Cash needed (with bags)", C.Money(lines.withBags.cost), 1, 0.82, 0)
+    GameTooltip:AddDoubleLine("Est. net cash (with bags)", moneyText(lines.withBags.profit), 1, 0.82, 0)
+    GameTooltip:AddLine("Owned materials still have value.", MIST[1], MIST[2], MIST[3], true)
   end
-  if lines.ageSeconds then GameTooltip:AddLine("Oldest price used: " .. M.Ago(lines.ageSeconds) .. " old", 0.6, 0.6, 0.6) end
+  if lines.ageSeconds then GameTooltip:AddLine("Oldest dated price: " .. M.Ago(lines.ageSeconds) .. " old", MIST[1], MIST[2], MIST[3]) end
+  local unknownAge, baseline = false, false
+  local function assess(price)
+    if price.kind == "ah" and price.price then
+      if not price.ageSeconds then unknownAge = true end
+      if price.source == "baseline" then baseline = true end
+    end
+  end
+  assess(M.Resolve(e.r.product, "sell"))
+  for _, g in ipairs(e.r.reagents) do assess(M.Resolve(g.id, "buy")) end
+  if unknownAge then GameTooltip:AddLine("Some AH prices have unknown age.", GOLD[1], GOLD[2], GOLD[3], true) end
+  if baseline then GameTooltip:AddLine("Includes a bundled market snapshot, not necessarily your realm.", GOLD[1], GOLD[2], GOLD[3], true) end
+  GameTooltip:AddLine("Estimates assume every output sells; deposits not included.", MIST[1], MIST[2], MIST[3], true)
   local PL = ns.Planner
   local crafts = PL and PL.MaxCrafts(e.r) or 0
   if crafts > 0 then GameTooltip:AddLine(("You can make it %d time%s from your bags and bank."):format(crafts, crafts == 1 and "" or "s"), 0.2, 1, 0.2) end
@@ -737,7 +754,10 @@ local function buildSearch()
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(18, 18); b.icon:SetPoint("LEFT", 5, 0)
     b.name = fontString(b, "GameFontHighlight", 29, -7)
-    b.right = fontString(b, "GameFontDisable", -5, -7, "TOPRIGHT")
+    b.name:SetWidth(LAYOUT.popupW - 116); b.name:SetWordWrap(false); b.name:SetJustifyH("LEFT")
+    b.right = fontString(b, "GameFontHighlightSmall", -5, -7, "TOPRIGHT")
+    b.right:SetWidth(74); b.right:SetWordWrap(false); b.right:SetJustifyH("RIGHT"); setColor(b.right, MIST)
+    tip(b, function() return { b.id and M.Name(b.id) or "", "Click to open this material." } end)
     b:SetScript("OnClick", function(s) if s.id then search:SetText(""); search:ClearFocus(); pop:Hide(); M.Open(s.id) end end)
     pop.rows[i] = b
   end
@@ -824,6 +844,8 @@ local function buildMaterials(mp)
   local crumb = CreateFrame("Button", nil, mp)
   crumb:SetSize(160, 18); crumb:SetPoint("LEFT", back, "RIGHT", 10, 0)
   crumb.text = fontString(crumb, "GameFontHighlight", 0, -3)
+  crumb.text:SetWidth(220); crumb.text:SetWordWrap(false); crumb.text:SetJustifyH("LEFT")
+  tip(crumb, function() local id = state.history[#state.history]; return { id and M.Name(id) or "Back", "Return to the previous material." } end)
   crumb:SetScript("OnClick", M.GoBack)
   win.crumbPrev = crumb
   local arrow = mp:CreateTexture(nil, "ARTWORK")
@@ -832,15 +854,22 @@ local function buildMaterials(mp)
   win.crumbArrow = arrow
   win.crumbCur = fontString(mp, "GameFontHighlight", 0, 0, "LEFT")
   win.crumbCur:ClearAllPoints(); win.crumbCur:SetPoint("LEFT", arrow, "RIGHT", 6, 0)
+  win.crumbCur:SetWidth(190); win.crumbCur:SetWordWrap(false); win.crumbCur:SetJustifyH("LEFT")
+  local sources = CreateFrame("Button", nil, mp, "UIPanelButtonTemplate")
+  sources:SetSize(84, 22); sources:SetPoint("TOPRIGHT", -14, -LAYOUT.navTop); sources:SetText("Sources")
+  sources:SetScript("OnClick", function() SlashCmdList.KENNYDWARFEXPLORERSBIBLE("sources") end)
+  tip(sources, { "Price sources", "Shows the current provider order in chat. Prices are estimates, not completed sales." })
   rule(mp, -LAYOUT.navRule)
 
   -- Header: icon, name, counts (with bags/bank); price, its source badge and "+ Shop" on the right.
   local hy = LAYOUT.headerTop
   win.icon = mp:CreateTexture(nil, "ARTWORK"); win.icon:SetSize(44, 44); win.icon:SetPoint("TOPLEFT", 14, -hy)
   win.name = fontString(mp, "GameFontNormalHuge", 68, -hy)
-  win.name:SetWordWrap(false); win.name:SetJustifyH("LEFT"); win.name:SetWidth(W - 68 - 16 - 230)
+  win.name:SetWordWrap(false); win.name:SetJustifyH("LEFT"); win.name:SetWidth(350)
   win.price = fontString(mp, "GameFontHighlightLarge", -16, -hy, "TOPRIGHT")
+  win.price:SetWidth(140); win.price:SetWordWrap(false); win.price:SetJustifyH("RIGHT")
   win.priceFrom = fontString(mp, "GameFontHighlight", -22, -(hy + 25), "TOPRIGHT")   -- the badge text (Mist)
+  win.priceFrom:SetWidth(224); win.priceFrom:SetWordWrap(false); win.priceFrom:SetJustifyH("RIGHT")
   setColor(win.priceFrom, MIST)
   win.badgeBg = pill(mp, win.priceFrom, 6, 3); setFill(win.badgeBg, BADGE); win.badgeBg:SetDrawLayer("BORDER")
   local shop = CreateFrame("Button", nil, mp, "UIPanelButtonTemplate")
@@ -857,6 +886,13 @@ local function buildMaterials(mp)
   win.shopBtn = shop
   win.counts = fontString(mp, "GameFontHighlight", 68, -(hy + 28))
   win.counts:SetJustifyH("LEFT"); win.counts:SetWordWrap(false); win.counts:SetWidth(W - 68 - 16 - 12)
+  local headerHelp = CreateFrame("Frame", nil, mp)
+  headerHelp:SetPoint("TOPLEFT", 14, -hy); headerHelp:SetSize(404, 46); headerHelp:EnableMouse(true)
+  tip(headerHelp, function()
+    if not state.id then return { "Search or Alt-click a material" } end
+    local name, counts, price, from = M.HeaderText(state.id)
+    return { name, counts, price .. " " .. from, M.FreshnessBadge(state.id) }
+  end)
 
   -- Right Here / Nearest Spot card: fixed 38 px, 632 px wide; only its colours and text change.
   local card = CreateFrame("Frame", nil, mp)
@@ -951,11 +987,13 @@ local function buildMaterials(mp)
     row.icon = row:CreateTexture(nil, "ARTWORK"); row.icon:SetSize(32, 32); row.icon:SetPoint("TOPLEFT", 4, -4)
     if row.icon.SetTexCoord then row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
     row.name = fontString(row, "GameFontNormal", 44, -5)
-    row.name:SetWordWrap(false); row.name:SetWidth(rowW - 44 - 230)
+    row.name:SetWordWrap(false); row.name:SetWidth(rowW - 44 - 240); row.name:SetJustifyH("LEFT")
     row.money = fontString(row, "GameFontHighlight", -8, -5, "TOPRIGHT")
+    row.money:SetWidth(224); row.money:SetWordWrap(false); row.money:SetJustifyH("RIGHT")
     row.reag = fontString(row, "GameFontHighlight", 44, -22)
     row.reag:SetTextColor(0.78, 0.78, 0.78); row.reag:SetWordWrap(false); row.reag:SetWidth(rowW - 44 - 236)
-    row.right = fontString(row, "GameFontDisable", -30, -22, "TOPRIGHT")
+    row.right = fontString(row, "GameFontHighlightSmall", -30, -22, "TOPRIGHT")
+    row.right:SetWidth(198); row.right:SetWordWrap(false); row.right:SetJustifyH("RIGHT"); setColor(row.right, MIST)
     local add = CreateFrame("Button", nil, row)
     add:SetSize(16, 16); add:SetPoint("TOPRIGHT", -8, -21)
     add:SetNormalTexture("Interface\\Buttons\\UI-PlusButton-Up"); add:SetPushedTexture("Interface\\Buttons\\UI-PlusButton-Down")
@@ -995,7 +1033,8 @@ local function buildMaterials(mp)
     end
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(18, 18); b.icon:SetPoint("TOPLEFT", 3, -3)
     b.name = fontString(b, "GameFontHighlight", 25, -3); b.name:SetWordWrap(false); b.name:SetWidth(LAYOUT.chainStepMaxW - 28)
-    b.sub = fontString(b, "GameFontDisable", 25, -19); b.sub:SetWordWrap(false); b.sub:SetWidth(LAYOUT.chainStepMaxW - 28)
+    b.sub = fontString(b, "GameFontHighlightSmall", 25, -19); b.sub:SetWordWrap(false); b.sub:SetWidth(LAYOUT.chainStepMaxW - 28); setColor(b.sub, MIST)
+    tip(b, function() return { b.id and M.Name(b.id) or "", b.sub:GetText() or "", "Click to explore this item." } end)
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     b:SetScript("OnClick", function(s) if s.id and s.id ~= state.id then M.Navigate(s.id, true) end end)
     b:Hide()
@@ -1102,7 +1141,8 @@ local function build()
   key:SetTextColor(0.78, 0.78, 0.78)
   key:SetText(KEYS.materials)
   win.key = key
-  win.foot = fontString(win, "GameFontDisable", 14, -Y.footNote)
+  win.foot = fontString(win, "GameFontHighlightSmall", 14, -Y.footNote)
+  win.foot:SetWidth(W - 28); win.foot:SetWordWrap(false); win.foot:SetJustifyH("LEFT"); setColor(win.foot, MIST)
   -- The mouse wheel scrolls whichever list the current tab shows.
   win:EnableMouseWheel(true)
   win:SetScript("OnMouseWheel", function(_, delta)
