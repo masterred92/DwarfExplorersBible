@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0
+- Expanded tooltips show replacement-cost break-even prices per output, including auction fees and variable yield; optional PriceLog observations flag legacy market uncertainty.
+- Opt-in `/deb nativeprofit` shows a read-only selected-recipe estimate beside Blizzard's profession window. Alternative/optional reagent schematics are not guessed. Native layout has not been separately tested in-game.
+- `/deb acquire <itemID> <quantity> <total copper>`, `/deb cost <itemID>` and `/deb clearcost <itemID> confirm` record and inspect weighted purchase averages per realm/faction. This is manually entered acquisition history, not a remaining-stock lot ledger.
+
 ## 1.3.1
 - With a compatible PriceLog installed, expanded item tooltips show seven-day observed asking-price range, median, sample count and freshness.
 - Invalid, outdated or missing provider data is ignored; observations are explicitly not completed sales.
