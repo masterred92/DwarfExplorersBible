@@ -11,7 +11,7 @@ local SCHEMA = 4
 -- filterMakeNow = "Make now" (craftable from your bags + bank; makeNowAlts adds what your alts hold).
 -- bestSkillUp sorts orange > yellow > green, cheapest per skill point.
 local DEFAULTS = { sources = table.concat(P.DEFAULT_ORDER, ","), tooltip = true, altClick = true, ahCut = 0.05, chainDepth = 3,
-  filterKnown = false, filterMine = true, filterPriced = false, filterMakeNow = false, makeNowAlts = false, bestSkillUp = false, nativeProfit = true }
+  filterKnown = false, filterMine = true, filterPriced = false, filterMakeNow = false, makeNowAlts = false, bestSkillUp = false, nativeProfit = false }
 local db, settings, char, charKey
 M.byReagent, M.byProduct, M.recipes, M.byCamp = {}, {}, {}, {}
 
@@ -177,6 +177,40 @@ function M.BreakEven(r)
   end
   local function unit(yield) return math.ceil(cost / (yield * (1 - cut))) end
   return { cost = cost, expected = unit((r.min + r.max) / 2), conservative = unit(r.min), optimistic = unit(r.max) }
+end
+
+-- Explicitly entered acquisition totals, per realm/faction. This is an average of recorded purchases,
+-- NOT a claim about the remaining inventory's lot basis. Never infer purchases from bag changes.
+function M.RecordAcquisition(itemID, quantity, totalCopper)
+  if not db or C.InCombat() then return false end
+  itemID, quantity, totalCopper = C.SafeNumber(itemID), C.SafeNumber(quantity), C.SafeNumber(totalCopper)
+  if not (itemID and itemID > 0 and itemID <= 100000000 and itemID == math.floor(itemID)
+      and quantity and quantity > 0 and quantity <= 1000000 and quantity == math.floor(quantity)
+      and totalCopper and totalCopper >= 0 and totalCopper <= 100000000000 and totalCopper == math.floor(totalCopper)) then return false end
+  db.acquisitions = db.acquisitions or {}
+  local key = C.RealmFaction()
+  db.acquisitions[key] = db.acquisitions[key] or {}
+  local ledger = db.acquisitions[key]
+  local old = ledger[itemID] or { qty = 0, copper = 0 }
+  if old.qty + quantity > 1000000000 or old.copper + totalCopper > 1000000000000000 then return false end
+  ledger[itemID] = { qty = old.qty + quantity, copper = old.copper + totalCopper, at = C.Now() }
+  return true
+end
+
+function M.RecordedUnitCost(itemID)
+  local ledger = db and db.acquisitions and db.acquisitions[C.RealmFaction()]
+  local e = ledger and ledger[itemID]
+  if e and type(e.qty) == "number" and e.qty > 0 and type(e.copper) == "number" and e.copper >= 0 then return e.copper / e.qty end
+end
+
+function M.RecordedCraftCost(r)
+  local cost = 0
+  for _, g in ipairs(r.reagents) do
+    local unit = M.RecordedUnitCost(g.id)
+    if not unit then return nil end
+    cost = cost + unit * g.n
+  end
+  return math.ceil(cost)
 end
 
 -- Selected native recipe: read the actual client schematic, not a guessed recipe by item name.
@@ -518,6 +552,8 @@ local function addLines(tooltip, itemID, expanded)
         (be.conservative ~= be.expected and (" (low yield: " .. C.Money(be.conservative) .. ")") or ""), 0.6, 0.8, 0.8, true)
       tooltip:AddLine("  Replacement cost; assumes all output sells, excludes lost deposits", 0.6, 0.6, 0.6, true)
     end
+    local recordedCost = M.RecordedCraftCost(r)
+    if recordedCost then tooltip:AddLine("  Recorded acquisition average / craft: " .. C.Money(recordedCost) .. " (not remaining stock basis)", 0.6, 0.8, 0.8, true) end
     local A = ns.Alts
     local n = 0
     for _, row in ipairs(A and A.WhoCanCraft(r) or {}) do
@@ -713,6 +749,20 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
   elseif lc == "order" and arg ~= "" then
     settings.sources = table.concat(P.Order(arg), ",")
     Core.Print("price order: " .. table.concat(P.Order(settings.sources), " > "))
+  elseif lc == "acquire" then
+    local id, qty, copper = arg:match("^(%d+)%s+(%d+)%s+(%d+)$")
+    if M.RecordAcquisition(tonumber(id), tonumber(qty), tonumber(copper)) then
+      Core.Print("recorded purchase; weighted unit cost " .. C.Money(math.ceil(M.RecordedUnitCost(tonumber(id)))))
+    else Core.Print("usage: /deb acquire <itemID> <quantity> <total copper>, out of combat") end
+  elseif lc == "cost" then
+    local id = M.ParseItem(arg)
+    local unit = id and M.RecordedUnitCost(id)
+    Core.Print(unit and ("Recorded average " .. M.Name(id) .. ": " .. C.Money(math.ceil(unit)) .. " per item (not remaining inventory basis)") or "no recorded purchase cost")
+  elseif lc == "clearcost" then
+    local id = tonumber(arg:match("^(%d+)%s+confirm$"))
+    local ledger = db.acquisitions and db.acquisitions[C.RealmFaction()]
+    if id and ledger and not C.InCombat() then ledger[id] = nil; Core.Print("cleared recorded acquisition cost for " .. id)
+    else Core.Print("usage: /deb clearcost <itemID> confirm, out of combat") end
   elseif lc == "nativeprofit" then settings.nativeProfit = not settings.nativeProfit; Core.SafeCall("native profit", M.RefreshNativeProfit); Core.Print("native profession estimate " .. (settings.nativeProfit and "on" or "off"))
   elseif lc == "tooltip" then settings.tooltip = not settings.tooltip; Core.Print("tooltip line " .. (settings.tooltip and "on" or "off"))
   elseif lc == "altclick" then settings.altClick = not settings.altClick; Core.Print("alt-click " .. (settings.altClick and "on" or "off"))
@@ -725,7 +775,7 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
       "shared drop sources: " .. M.CountKeys(db.dropShares), "order " .. settings.sources,
       "characters " .. M.CountKeys(db.alts), "vendors " .. M.CountKeys(db.vendors.list), "shopping " .. M.CountKeys(db.shopping.items) })
   elseif lc == "help" then
-    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | sources | prefer <id> | order a,b,c | tooltip | altclick | export | import | report")
+    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | sources | prefer <id> | order a,b,c | tooltip | altclick | nativeprofit | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
     Core.Print("source ids: pricelog, auctionator, tsm, auctioneer, scan, baseline (always last)")
   else
     local id = M.ParseItem(msg)
