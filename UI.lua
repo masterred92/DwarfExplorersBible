@@ -521,7 +521,7 @@ function M.Refresh()
   win.badgeBg:SetShown(badge ~= "")
   win.shopBtn:SetShown(id ~= nil and ns.Shopping ~= nil)
   if canLayout() then
-    local bw = badge ~= "" and ((win.priceFrom:GetStringWidth() or 0) + 12) or 0
+    local bw = badge ~= "" and 236 or 0
     win.counts:SetWidth(math.max(180, LAYOUT.width - 68 - 16 - math.min(bw, 238) - 12))
   end
   -- Breadcrumb: the item you came from (click to go back) and this one.
@@ -755,7 +755,7 @@ local function buildSearch()
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(18, 18); b.icon:SetPoint("LEFT", 5, 0)
     b.name = fontString(b, "GameFontHighlight", 29, -7)
     b.name:SetWidth(LAYOUT.popupW - 116); b.name:SetWordWrap(false); b.name:SetJustifyH("LEFT")
-    b.right = fontString(b, "GameFontHighlightSmall", -5, -7, "TOPRIGHT")
+    b.right = fontString(b, "GameFontHighlight", -5, -7, "TOPRIGHT")
     b.right:SetWidth(74); b.right:SetWordWrap(false); b.right:SetJustifyH("RIGHT"); setColor(b.right, MIST)
     tip(b, function() return { b.id and M.Name(b.id) or "", "Click to open this material." } end)
     b:SetScript("OnClick", function(s) if s.id then search:SetText(""); search:ClearFocus(); pop:Hide(); M.Open(s.id) end end)
@@ -854,7 +854,7 @@ local function buildMaterials(mp)
   win.crumbArrow = arrow
   win.crumbCur = fontString(mp, "GameFontHighlight", 0, 0, "LEFT")
   win.crumbCur:ClearAllPoints(); win.crumbCur:SetPoint("LEFT", arrow, "RIGHT", 6, 0)
-  win.crumbCur:SetWidth(190); win.crumbCur:SetWordWrap(false); win.crumbCur:SetJustifyH("LEFT")
+  win.crumbCur:SetWidth(188); win.crumbCur:SetWordWrap(false); win.crumbCur:SetJustifyH("LEFT")
   local sources = CreateFrame("Button", nil, mp, "UIPanelButtonTemplate")
   sources:SetSize(84, 22); sources:SetPoint("TOPRIGHT", -14, -LAYOUT.navTop); sources:SetText("Sources")
   sources:SetScript("OnClick", function() SlashCmdList.KENNYDWARFEXPLORERSBIBLE("sources") end)
@@ -992,7 +992,7 @@ local function buildMaterials(mp)
     row.money:SetWidth(224); row.money:SetWordWrap(false); row.money:SetJustifyH("RIGHT")
     row.reag = fontString(row, "GameFontHighlight", 44, -22)
     row.reag:SetTextColor(0.78, 0.78, 0.78); row.reag:SetWordWrap(false); row.reag:SetWidth(rowW - 44 - 236)
-    row.right = fontString(row, "GameFontHighlightSmall", -30, -22, "TOPRIGHT")
+    row.right = fontString(row, "GameFontHighlight", -30, -22, "TOPRIGHT")
     row.right:SetWidth(198); row.right:SetWordWrap(false); row.right:SetJustifyH("RIGHT"); setColor(row.right, MIST)
     local add = CreateFrame("Button", nil, row)
     add:SetSize(16, 16); add:SetPoint("TOPRIGHT", -8, -21)
@@ -1033,7 +1033,7 @@ local function buildMaterials(mp)
     end
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(18, 18); b.icon:SetPoint("TOPLEFT", 3, -3)
     b.name = fontString(b, "GameFontHighlight", 25, -3); b.name:SetWordWrap(false); b.name:SetWidth(LAYOUT.chainStepMaxW - 28)
-    b.sub = fontString(b, "GameFontHighlightSmall", 25, -19); b.sub:SetWordWrap(false); b.sub:SetWidth(LAYOUT.chainStepMaxW - 28); setColor(b.sub, MIST)
+    b.sub = fontString(b, "GameFontHighlight", 25, -19); b.sub:SetWordWrap(false); b.sub:SetWidth(LAYOUT.chainStepMaxW - 28); setColor(b.sub, MIST)
     tip(b, function() return { b.id and M.Name(b.id) or "", b.sub:GetText() or "", "Click to explore this item." } end)
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     b:SetScript("OnClick", function(s) if s.id and s.id ~= state.id then M.Navigate(s.id, true) end end)
@@ -1141,7 +1141,7 @@ local function build()
   key:SetTextColor(0.78, 0.78, 0.78)
   key:SetText(KEYS.materials)
   win.key = key
-  win.foot = fontString(win, "GameFontHighlightSmall", 14, -Y.footNote)
+  win.foot = fontString(win, "GameFontDisable", 14, -Y.footNote)
   win.foot:SetWidth(W - 28); win.foot:SetWordWrap(false); win.foot:SetJustifyH("LEFT"); setColor(win.foot, MIST)
   -- The mouse wheel scrolls whichever list the current tab shows.
   win:EnableMouseWheel(true)
@@ -1171,8 +1171,8 @@ function M.RefreshTab(tab)
   local spec = M.PANES[tab]
   if spec and spec.refresh then spec.refresh(win.panes[tab], win) end
   local s = M.Settings()
-  win.foot:SetText(("Prices from %s (/deb sources). Profit is after the %d%% AH cut."):format(
-    table.concat(ns.Prices.Installed(), ", "), math.floor(((s and s.ahCut) or 0.05) * 100 + 0.5)))
+  win.foot:SetText(("Estimates after %d%% AH cut. Prices: %s."):format(
+    math.floor(((s and s.ahCut) or 0.05) * 100 + 0.5), table.concat(ns.Prices.Installed(), ", ")))
 end
 
 function M.RefreshCurrent()
