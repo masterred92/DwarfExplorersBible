@@ -180,6 +180,11 @@ M.check(RM.NativeRecipe(123) == nil, "optional reagents not guessed")
 schematic.reagentSlotSchematics[1].required = true
 M.combat = true; M.check(RM.NativeRecipe(123) == nil, "native estimate blocked in combat"); M.combat = false
 C_TradeSkillUI = nil
+M.check(RM.RecordedCraftCost(bolt) == nil, "no assumed historical costs")
+M.check(RM.RecordAcquisition(2589, 10, 300) and RM.RecordAcquisition(2589, 5, 300), "two explicitly entered acquisitions")
+M.check(RM.RecordedUnitCost(2589) == 40 and RM.RecordedCraftCost(bolt) == 80, "weighted acquisition cost per craft")
+M.check(not RM.RecordAcquisition(2589, 0, 1) and not RM.RecordAcquisition(2589, 1, -1), "invalid entries refused")
+M.combat = true; M.check(not RM.RecordAcquisition(2589, 1, 1), "ledger write blocked in combat"); M.combat = false
 setBag(0, { { 268415, 3 } }); M.fire("BAG_UPDATE_DELAYED"); M.advance(1)
 me.bank[2589] = nil; bump()
 pl = RM.ProfitLines(bolt)
