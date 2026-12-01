@@ -6,7 +6,7 @@ local C = ns.Compat
 local P = { list = {}, byId = {} }
 ns.Prices = P
 
-local function pos(v) v = C.SafeNumber(v); if v and v > 0 then return math.floor(v) end return nil end
+local function pos(v) v = C.SafeNumber(v); if v and v >= 1 and v < math.huge then return math.floor(v) end return nil end
 
 -- spec = { id, label, available = fn() -> bool, get = fn(itemID) -> copper or nil }
 function P.Register(spec)
@@ -77,7 +77,10 @@ function P.Get(itemID, setting)
     local okA, avail = pcall(s.available)
     if okA and avail then
       local ok, price, t, label = pcall(s.get, itemID)
-      if ok and price then return price, type(label) == "string" and label or s.label, s.id, t end
+      price = ok and pos(price)
+      t = C.SafeNumber(t)
+      -- Future timestamps are invalid, not fresh observations. Preserve the user's source order.
+      if price and (not t or t <= C.Now()) then return price, type(label) == "string" and label or s.label, s.id, t end
     end
   end
   return nil
@@ -114,15 +117,23 @@ end
 -- Returns { price, kind = "vendor"|"ah"|"none", source = id, label, t, ageSeconds (nil = unknown),
 --   vendor = { npc, zone, price, t } when a remembered vendor sells it, capped = true when the vendor cap applied }.
 P.LIVE_SECONDS = 900
+P.STALE_SECONDS = 3 * 86400
+function P.Freshness(r)
+  if not r or not r.price then return "missing" end
+  if r.source == "baseline" then return "baseline" end
+  if r.kind == "vendor" then return "vendor" end
+  if not r.ageSeconds then return "unknown" end
+  return r.ageSeconds > P.STALE_SECONDS and "stale" or "fresh"
+end
 local function result(price, kind, source, label, t, now)
   t = C.SafeNumber(t)
-  local age = (t and t > 0) and math.max(0, now - t) or nil
+  local age = (t and t > 0 and t <= now) and now - t or nil
   return { price = price, kind = kind, source = source, label = label, t = t, ageSeconds = age }
 end
 
 local function ahPrice(itemID, setting, now)
   local live = P.cache and P.cache[itemID]
-  if P.ahOpen and live and live.t and now - live.t <= P.LIVE_SECONDS and pos(live.p) then
+  if P.ahOpen and live and live.t and live.t > 0 and live.t <= now and now - live.t <= P.LIVE_SECONDS and pos(live.p) then
     return pos(live.p), "live AH", "live", live.t
   end
   return P.Get(itemID, setting)
