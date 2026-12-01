@@ -31,6 +31,9 @@ local function buildSlots(pane, name, top, n, onClick, onEnter, withCheck, withR
     s.hdr = fs(s, "GameFontNormal", 8, -22)
     s.hdr:SetWordWrap(false); s.hdr:SetJustifyH("LEFT"); s.hdr:SetWidth(ROW_W - 16 - 200)
     s.hdrRight = fs(s, "GameFontHighlight", -8, -22, "TOPRIGHT")
+    s.hdrRight:SetWidth(198); s.hdrRight:SetWordWrap(false); s.hdrRight:SetJustifyH("RIGHT")
+    s.sectionFill = s:CreateTexture(nil, "BACKGROUND"); s.sectionFill:SetPoint("BOTTOMLEFT", 2, 1); s.sectionFill:SetPoint("BOTTOMRIGHT", -2, 1); s.sectionFill:SetHeight(23)
+    s.sectionFill:SetColorTexture(0.14, 0.105, 0.045, 1); s.sectionFill:Hide()
     s.hdrRule = s:CreateTexture(nil, "ARTWORK")
     s.hdrRule:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.35); s.hdrRule:SetHeight(1)
     s.hdrRule:SetPoint("BOTTOMLEFT", 4, 1); s.hdrRule:SetPoint("BOTTOMRIGHT", -4, 1)
@@ -49,11 +52,13 @@ local function buildSlots(pane, name, top, n, onClick, onEnter, withCheck, withR
     local tx = x + 40
     local rightPad = withRemove and 30 or 8
     s.name = fs(s, "GameFontNormal", tx, -5)
-    s.name:SetWordWrap(false); s.name:SetJustifyH("LEFT"); s.name:SetWidth(ROW_W - tx - 190)
+    s.name:SetWordWrap(false); s.name:SetJustifyH("LEFT"); s.name:SetWidth(ROW_W - tx - rightPad - 166 - 8)
     s.right1 = fs(s, "GameFontHighlight", -rightPad, -5, "TOPRIGHT")
+    s.right1:SetWidth(166); s.right1:SetWordWrap(false); s.right1:SetJustifyH("RIGHT")
     s.line2 = fs(s, "GameFontHighlight", tx, -22)
-    s.line2:SetWordWrap(false); s.line2:SetJustifyH("LEFT"); s.line2:SetWidth(ROW_W - tx - 150)
-    s.right2 = fs(s, "GameFontDisable", -rightPad, -22, "TOPRIGHT")
+    s.line2:SetWordWrap(false); s.line2:SetJustifyH("LEFT"); s.line2:SetWidth(ROW_W - tx - rightPad - 136 - 8)
+    s.right2 = fs(s, "GameFontHighlight", -rightPad, -22, "TOPRIGHT")
+    s.right2:SetWidth(136); s.right2:SetWordWrap(false); s.right2:SetJustifyH("RIGHT"); K.setColor(s.right2, MIST)
     if withRemove then
       s.remove = CreateFrame("Button", nil, s)
       s.remove:SetSize(16, 16); s.remove:SetPoint("TOPRIGHT", -8, -12)
@@ -63,7 +68,14 @@ local function buildSlots(pane, name, top, n, onClick, onEnter, withCheck, withR
       K.tip(s.remove, { "Remove", "Takes this line off your shopping list." })
     end
     s:SetScript("OnClick", function(b) if b.entry and onClick then onClick(b.entry, b) end end)
-    s:SetScript("OnEnter", function(b) if b.entry and onEnter then onEnter(b.entry, b) end end)
+    s:SetScript("OnEnter", function(b)
+      if not b.entry then return end
+      if b.entry.kind ~= "item" then
+        GameTooltip:SetOwner(b, "ANCHOR_RIGHT"); GameTooltip:AddLine(b.entry.text or "")
+        if b.entry.right and b.entry.right ~= "" then GameTooltip:AddLine(b.entry.right, 0.85, 0.85, 0.85, true) end
+        GameTooltip:Show()
+      elseif onEnter then onEnter(b.entry, b) end
+    end)
     s:SetScript("OnLeave", function() GameTooltip:Hide() end)
     slots[i] = s
   end
@@ -75,7 +87,7 @@ local function buildSlots(pane, name, top, n, onClick, onEnter, withCheck, withR
 end
 
 local ITEM_PARTS = { "check", "icon", "name", "right1", "line2", "right2", "remove" }
-local HDR_PARTS = { "hdr", "hdrRight", "hdrRule" }
+local HDR_PARTS = { "hdr", "hdrRight", "hdrRule", "sectionFill" }
 
 local function fillSlots(list)
   local n, entries = list.n, list.entries
@@ -97,7 +109,7 @@ local function fillSlots(list)
       if header then
         s.hdr:SetText(e.text or ""); K.setColor(s.hdr, e.kind == "group" and MIST or GOLD)
         s.hdrRight:SetText(e.right or "")
-        s.hdrRule:SetShown(e.kind == "section")
+        s.hdrRule:SetShown(e.kind == "section"); s.sectionFill:SetShown(e.kind == "section")
       else
         if s.icon.SetTexture then s.icon:SetTexture(e.itemID and K.itemIcon(e.itemID) or QUESTION) end
         s.name:SetText(e.name or ""); K.setColor(s.name, e.nameColor or WHITE)
@@ -188,7 +200,7 @@ function M.ShoppingEntries(zone)
       right = "~" .. C.Money(secs.ah.subtotal) .. (secs.ah.incomplete and " + unpriced" or "") }
     for _, row in ipairs(secs.ah.rows) do
       item(row, { right1 = row.estCost and ("~" .. C.Money(row.estCost)) or "|cffaaaaaano price yet|r",
-        line2 = S.NeedText(row), right2 = ageText(row.ageSeconds) })
+        line2 = S.NeedText(row), right2 = row.estCost and (row.ageSeconds and ageText(row.ageSeconds) or "age unknown") or "" })
     end
   end
   if #secs.have.rows > 0 then
@@ -242,7 +254,7 @@ local function shopTip(e, s)
   if row.from and row.from ~= "manual" then GameTooltip:AddLine("For: " .. row.from, 0.7, 0.7, 0.7, true) end
   if row.vendor and row.vendor.npc then GameTooltip:AddLine(ns.Vendors.Text(row.vendor), 1, 0.82, 0) end
   for _, h in ipairs(row.altHolders) do GameTooltip:AddLine(("%s has %d"):format(h.name, h.n), 0.6, 0.8, 0.6) end
-  if row.priceLabel then GameTooltip:AddLine("Price from " .. row.priceLabel .. (row.ageSeconds and (", " .. M.Ago(row.ageSeconds) .. " old") or ""), 0.6, 0.6, 0.6) end
+  if row.priceLabel then GameTooltip:AddLine("Price from " .. row.priceLabel .. (row.ageSeconds and (", " .. M.Ago(row.ageSeconds) .. " old") or (row.category == "ah" and ", age unknown" or "")), MIST[1], MIST[2], MIST[3], true) end
   GameTooltip:AddLine(ns.Shopping.AHOpen() and "Click: search it at the Auction House." or "Open the Auction House, then click to search it.", 0.4, 0.8, 1, true)
   GameTooltip:Show()
 end
