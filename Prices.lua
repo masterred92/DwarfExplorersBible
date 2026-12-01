@@ -94,7 +94,9 @@ function P.MarketSnapshot(itemID)
   local age = C.SafeNumber(m.ageSeconds)
   if not (count and count >= 1 and count <= 200 and count == math.floor(count)
     and lo and hi and med and lo > 0 and lo <= med and med <= hi and age and age >= 0 and age <= 7 * 86400) then return nil end
-  return { observations = count, min = lo, max = hi, median = med, ageSeconds = age }
+  local legacy = C.SafeNumber(m.legacyObservations)
+  if legacy and (legacy < 0 or legacy > count or legacy ~= math.floor(legacy)) then return nil end
+  return { observations = count, min = lo, max = hi, median = med, ageSeconds = age, legacyObservations = legacy }
 end
 
 function P.Installed()
