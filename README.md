@@ -1,6 +1,6 @@
 <p align="center"><img src="media/logo.png" alt="Dwarf Explorer's Bible logo" width="200"></p>
 
-# Dwarf Explorer's Bible (WoW: Forever) v1.3.0
+# Dwarf Explorer's Bible (WoW: Forever) v1.3.1
 
 [![MasterRed](https://img.shields.io/badge/MasterRed-Play%20smarter%20%7C%20Know%20more-DB353A?labelColor=141416)](https://github.com/masterred92) ![Independent developer](https://img.shields.io/badge/Independent-Developer-E7E7EA?labelColor=141416)
 
@@ -71,6 +71,8 @@ Reverse lookups exist ([Recipe Master by BrenoLudgero](https://www.curseforge.co
 
 ## Commands
 `/deb` (or `/craftguide`) open · `/deb <name, link or itemID>` · `materials` · `shop` (`shop <item> [count]`, `shop clear`, `shop cleardone`) · `seeds` · `alts` · `sources` · `prefer <id>` · `order a,b,c` · `tooltip` · `altclick` · `export` · `import` · `report` · `help`. Source ids: `pricelog`, `auctionator`, `tsm`, `auctioneer`, `scan`, `baseline`.
+
+With a compatible PriceLog, expanded tooltips display seven-day asking-price observations, not completed sales.
 
 ## Download
 - **Wago Addons:** [Dwarf Explorer's Bible on Wago](https://addons.wago.io/addons/dwarfexplorersbible)
