@@ -167,6 +167,19 @@ M.check(variable and variable.conservative == 70 and variable.expected == 35 and
 plPrices[2589] = nil
 M.check(RM.BreakEven(bolt) == nil, "missing reagent prevents break-even")
 plPrices[2589] = 33
+-- Native selected schematic estimate: only fixed required reagents, no unsupported alternatives.
+local schematic = { outputItemID = 2996, quantityMin = 1, quantityMax = 1,
+  reagentSlotSchematics = { { required = true, quantityRequired = 2, reagents = { { itemID = 2589 } } } } }
+C_TradeSkillUI = { GetRecipeSchematic = function(id, recraft) if id == 123 and not recraft then return schematic end end }
+M.check(RM.NativeProfitText(123):find("break%-even") and RM.NativeProfitText(123):find("est%. %+"), "native fixed-recipe estimate")
+schematic.reagentSlotSchematics[1].reagents[2] = { itemID = 2447 }
+M.check(RM.NativeRecipe(123) == nil, "alternative reagents not guessed")
+schematic.reagentSlotSchematics[1].reagents[2] = nil
+schematic.reagentSlotSchematics[1].required = false
+M.check(RM.NativeRecipe(123) == nil, "optional reagents not guessed")
+schematic.reagentSlotSchematics[1].required = true
+M.combat = true; M.check(RM.NativeRecipe(123) == nil, "native estimate blocked in combat"); M.combat = false
+C_TradeSkillUI = nil
 setBag(0, { { 268415, 3 } }); M.fire("BAG_UPDATE_DELAYED"); M.advance(1)
 me.bank[2589] = nil; bump()
 pl = RM.ProfitLines(bolt)
