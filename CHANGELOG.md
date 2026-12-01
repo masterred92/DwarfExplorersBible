@@ -1,3 +1,9 @@
+## 1.4.1
+
+- Refined the existing dark-brown and gold Materials, Shopping, Seeds and Alts layout: clearer columns, search, selected tabs and section headers, full details on hover and a direct Sources button.
+- Preserve the entire fitted crafting chain and explain estimated profit versus cash needed when using owned materials.
+- Clearly label stale and undated prices; reject invalid and future-dated provider observations. Existing price-source preferences remain intact.
+
 # Changelog
 
 ## 1.4.0
