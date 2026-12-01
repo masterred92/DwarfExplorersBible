@@ -12,5 +12,5 @@ read_globals = { "C_Item", "C_MerchantFrame", "GetMerchantNumItems", "GetMerchan
   "GetNumLootItems", "GetLootSlotInfo", "GetLootSlotLink", "GetLootSlotType", "GetLootSourceInfo", "IsFishingLoot", "UnitGUID", "UnitIsDead",
   "FauxScrollFrame_Update", "FauxScrollFrame_GetOffset", "FauxScrollFrame_SetOffset", "FauxScrollFrame_OnVerticalScroll",
   "IsShiftKeyDown", "UnitFullName", "GetNormalizedRealmName", "GetSubZoneText", "C_Map", "UnitLevel", "NUM_CHARACTER_BANK_SLOTS",
-  "AuctionHouseFrame", "unpack",
+  "AuctionHouseFrame", "ProfessionsFrame", "unpack",
   "KennyPriceLog", "LibStub", "Auctionator", "TSM_API", "AucAdvanced" }
