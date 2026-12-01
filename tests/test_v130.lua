@@ -167,6 +167,29 @@ M.check(variable and variable.conservative == 70 and variable.expected == 35 and
 plPrices[2589] = nil
 M.check(RM.BreakEven(bolt) == nil, "missing reagent prevents break-even")
 plPrices[2589] = 33
+-- Native selected schematic estimate: only fixed required reagents, no unsupported alternatives.
+local schematic = { outputItemID = 2996, quantityMin = 1, quantityMax = 1,
+  reagentSlotSchematics = { { required = true, quantityRequired = 2, reagents = { { itemID = 2589 } } } } }
+C_TradeSkillUI = { GetRecipeSchematic = function(id, recraft) if id == 123 and not recraft then return schematic end end }
+M.check(RM.NativeProfitText(123):find("break%-even") and RM.NativeProfitText(123):find("est%. %+"), "native fixed-recipe estimate")
+local ranked, unknown = RM.NativeProfitBoard({123, 124})
+M.check(#ranked == 1 and ranked[1].product == 2996 and unknown == 1, "native board separates unsupported recipes")
+local delta = RM.CraftOpportunityForRecipe(bolt, function(id) return plPrices[id] end)
+M.check(delta and delta == 190 - 2 * math.floor(33 * 0.95), "craft opportunity compares all raw inputs")
+M.check(RM.CraftOpportunityForRecipe(bolt, function(id) if id == 2996 then return 200 end end) == nil, "unknown input price means no craft advice")
+schematic.reagentSlotSchematics[1].reagents[2] = { itemID = 2447 }
+M.check(RM.NativeRecipe(123) == nil, "alternative reagents not guessed")
+schematic.reagentSlotSchematics[1].reagents[2] = nil
+schematic.reagentSlotSchematics[1].required = false
+M.check(RM.NativeRecipe(123) == nil, "optional reagents not guessed")
+schematic.reagentSlotSchematics[1].required = true
+M.combat = true; M.check(RM.NativeRecipe(123) == nil, "native estimate blocked in combat"); M.combat = false
+C_TradeSkillUI = nil
+M.check(RM.RecordedCraftCost(bolt) == nil, "no assumed historical costs")
+M.check(RM.RecordAcquisition(2589, 10, 300) and RM.RecordAcquisition(2589, 5, 300), "two explicitly entered acquisitions")
+M.check(RM.RecordedUnitCost(2589) == 40 and RM.RecordedCraftCost(bolt) == 80, "weighted acquisition cost per craft")
+M.check(not RM.RecordAcquisition(2589, 0, 1) and not RM.RecordAcquisition(2589, 1, -1), "invalid entries refused")
+M.combat = true; M.check(not RM.RecordAcquisition(2589, 1, 1), "ledger write blocked in combat"); M.combat = false
 setBag(0, { { 268415, 3 } }); M.fire("BAG_UPDATE_DELAYED"); M.advance(1)
 me.bank[2589] = nil; bump()
 pl = RM.ProfitLines(bolt)
@@ -507,6 +530,11 @@ for _, cmd in ipairs({ "mattip", "kmt", "pricelog", "kpl", "nflip", "neutralflip
 end
 -- PriceLog market observations are optional and only shown on the expanded tooltip.
 M.check(P.MarketSnapshot(2589) == nil, "older PriceLog has no snapshot API")
+local previous = P.cache[2589]
+KennyPriceLog.CurrentMarket = function() return "neutral" end
+P.Remember(2589, 1, M.now)
+M.check(P.cache[2589] == previous, "neutral search not copied into DEB faction fallback cache")
+KennyPriceLog.CurrentMarket = nil
 KennyPriceLog.MarketSnapshot = function(id, days)
   if id == 2589 and days == 7 then return { observations = 3, min = 20, max = 40, median = 30, ageSeconds = 120 } end
 end

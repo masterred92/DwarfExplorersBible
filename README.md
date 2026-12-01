@@ -1,6 +1,8 @@
 <p align="center"><img src="media/logo.png" alt="Dwarf Explorer's Bible logo" width="200"></p>
 
-# Dwarf Explorer's Bible (WoW: Forever) v1.3.1
+# Dwarf Explorer's Bible (WoW: Forever) v1.4.0
+
+New: `/deb nativeprofit` opts into a read-only native profession estimate, `/deb profits` ranks the current profession filter, and `/deb acquire <itemID> <quantity> <total copper>` records a weighted purchase average. Expanded tooltips include break-even prices. Estimates assume all output sells; actual remaining inventory cost is not inferred.
 
 [![MasterRed](https://img.shields.io/badge/MasterRed-Play%20smarter%20%7C%20Know%20more-DB353A?labelColor=141416)](https://github.com/masterred92) ![Independent developer](https://img.shields.io/badge/Independent-Developer-E7E7EA?labelColor=141416)
 

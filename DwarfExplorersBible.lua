@@ -11,7 +11,7 @@ local SCHEMA = 4
 -- filterMakeNow = "Make now" (craftable from your bags + bank; makeNowAlts adds what your alts hold).
 -- bestSkillUp sorts orange > yellow > green, cheapest per skill point.
 local DEFAULTS = { sources = table.concat(P.DEFAULT_ORDER, ","), tooltip = true, altClick = true, ahCut = 0.05, chainDepth = 3,
-  filterKnown = false, filterMine = true, filterPriced = false, filterMakeNow = false, makeNowAlts = false, bestSkillUp = false }
+  filterKnown = false, filterMine = true, filterPriced = false, filterMakeNow = false, makeNowAlts = false, bestSkillUp = false, nativeProfit = false }
 local db, settings, char, charKey
 M.byReagent, M.byProduct, M.recipes, M.byCamp = {}, {}, {}, {}
 
@@ -179,6 +179,123 @@ function M.BreakEven(r)
   return { cost = cost, expected = unit((r.min + r.max) / 2), conservative = unit(r.min), optimistic = unit(r.max) }
 end
 
+-- Explicitly entered acquisition totals, per realm/faction. This is an average of recorded purchases,
+-- NOT a claim about the remaining inventory's lot basis. Never infer purchases from bag changes.
+function M.RecordAcquisition(itemID, quantity, totalCopper)
+  if not db or C.InCombat() then return false end
+  itemID, quantity, totalCopper = C.SafeNumber(itemID), C.SafeNumber(quantity), C.SafeNumber(totalCopper)
+  if not (itemID and itemID > 0 and itemID <= 100000000 and itemID == math.floor(itemID)
+      and quantity and quantity > 0 and quantity <= 1000000 and quantity == math.floor(quantity)
+      and totalCopper and totalCopper >= 0 and totalCopper <= 100000000000 and totalCopper == math.floor(totalCopper)) then return false end
+  db.acquisitions = db.acquisitions or {}
+  local key = C.RealmFaction()
+  db.acquisitions[key] = db.acquisitions[key] or {}
+  local ledger = db.acquisitions[key]
+  local old = ledger[itemID] or { qty = 0, copper = 0 }
+  if old.qty + quantity > 1000000000 or old.copper + totalCopper > 1000000000000000 then return false end
+  ledger[itemID] = { qty = old.qty + quantity, copper = old.copper + totalCopper, at = C.Now() }
+  return true
+end
+
+function M.RecordedUnitCost(itemID)
+  local ledger = db and db.acquisitions and db.acquisitions[C.RealmFaction()]
+  local e = ledger and ledger[itemID]
+  if e and type(e.qty) == "number" and e.qty > 0 and type(e.copper) == "number" and e.copper >= 0 then return e.copper / e.qty end
+end
+
+function M.RecordedCraftCost(r)
+  local cost = 0
+  for _, g in ipairs(r.reagents) do
+    local unit = M.RecordedUnitCost(g.id)
+    if not unit then return nil end
+    cost = cost + unit * g.n
+  end
+  return math.ceil(cost)
+end
+
+-- Selected native recipe: read the actual client schematic, not a guessed recipe by item name.
+-- Do not price alternative/optional reagent choices or unsupported recipes as fixed-cost recipes.
+function M.NativeRecipe(recipeID)
+  if C.InCombat() then return nil end
+  recipeID = C.SafeNumber(recipeID)
+  local T = C_TradeSkillUI
+  if not recipeID or not (T and T.GetRecipeSchematic) then return nil end
+  if (T.IsTradeSkillLinked and T.IsTradeSkillLinked()) or (T.IsTradeSkillGuild and T.IsTradeSkillGuild())
+    or (T.IsNPCCrafting and T.IsNPCCrafting()) then return nil end
+  local ok, sch = pcall(T.GetRecipeSchematic, recipeID, false)
+  if not ok or type(C.Safe(sch)) ~= "table" then return nil end
+  local out, low, high = C.SafeNumber(sch.outputItemID), C.SafeNumber(sch.quantityMin), C.SafeNumber(sch.quantityMax)
+  if not (out and out > 0 and low and low > 0 and high and high >= low and type(C.Safe(sch.reagentSlotSchematics)) == "table") then return nil end
+  local r = { product = out, min = low, max = high, reagents = {} }
+  for _, slot in ipairs(sch.reagentSlotSchematics) do
+    if type(C.Safe(slot)) ~= "table" or C.Safe(slot.required) ~= true then return nil end
+    local options = C.Safe(slot.reagents)
+    local n = C.SafeNumber(slot.quantityRequired)
+    if type(options) ~= "table" or #options ~= 1 or not n or n <= 0 or type(C.Safe(options[1])) ~= "table" then return nil end
+    local id = C.SafeNumber(options[1].itemID)
+    if not id or id <= 0 then return nil end
+    r.reagents[#r.reagents + 1] = { id = id, n = n }
+  end
+  if #r.reagents == 0 then return nil end
+  return r
+end
+
+function M.NativeProfitText(recipeID)
+  local r = M.NativeRecipe(recipeID)
+  if not r then return "DEB: recipe estimate unavailable" end
+  local be, pr = M.BreakEven(r), M.Profit(r)
+  if not be then return "DEB: missing reagent prices" end
+  local first = "DEB: break-even " .. C.Money(be.expected) .. " / item"
+  if not pr.profit then return first .. " | output price unknown" end
+  local sign = pr.profit < 0 and "-" or "+"
+  return first .. " | est. " .. sign .. C.Money(math.abs(pr.profit)) .. " / craft"
+end
+
+-- Explicit profession leaderboard uses the client's filtered recipe IDs, never changes native selection.
+function M.NativeProfitBoard(ids)
+  local board, unknown = {}, 0
+  if C.InCombat() or type(ids) ~= "table" then return board, unknown end
+  for i = 1, math.min(#ids, 500) do
+    local r = M.NativeRecipe(ids[i])
+    local p = r and M.Profit(r)
+    if p and p.profit ~= nil then board[#board + 1] = { product = r.product, profit = p.profit, ageSeconds = p.ageSeconds }
+    else unknown = unknown + 1 end
+  end
+  table.sort(board, function(x, y) if x.profit ~= y.profit then return x.profit > y.profit end return x.product < y.product end)
+  return board, unknown, #ids > 500
+end
+
+-- Optional native sidecar. No edits to the profession recipe list, crafting controls, or transaction.
+local nativePage, nativeLabel
+function M.RefreshNativeProfit()
+  if not settings or C.InCombat() or not settings.nativeProfit then
+    if nativeLabel and not C.InCombat() then nativeLabel:Hide() end
+    return
+  end
+  local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+  if not (page and page.IsShown and page:IsShown() and page.SchematicForm and page.SchematicForm.GetRecipeInfo) then
+    if nativeLabel then nativeLabel:Hide() end
+    return
+  end
+  if page ~= nativePage then
+    if not (hooksecurefunc and page.SelectRecipe) then return end
+    nativePage = page
+    local panel = CreateFrame("Frame", nil, page)
+    panel:SetSize(420, 28)
+    panel:SetPoint("TOP", page, "BOTTOM", 0, -4)
+    local label = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetAllPoints(panel); label:SetJustifyH("CENTER")
+    panel.text = label
+    nativeLabel = panel
+    hooksecurefunc(page, "SelectRecipe", function() Core.SafeCall("native profit", M.RefreshNativeProfit) end)
+  end
+  local ok, info = pcall(page.SchematicForm.GetRecipeInfo, page.SchematicForm)
+  local id = ok and type(C.Safe(info)) == "table" and C.SafeNumber(info.recipeID)
+  if not id then nativeLabel:Hide(); return end
+  nativeLabel.text:SetText(M.NativeProfitText(id))
+  nativeLabel:Show()
+end
+
 -- Buy-all vs mats-in-bags, for one craft. buyAll = every reagent bought; withBags = only what your bags + bank
 -- don't cover (out of pocket). owned = reagent units you already hold toward this craft. single = true when you
 -- own none (show one line). A reagent you must buy with no known price makes that line incomplete (profit nil).
@@ -204,6 +321,51 @@ function M.ProfitLines(r)
     buyAll = { cost = base.cost, profit = base.profit, incomplete = base.incomplete },
     withBags = { cost = oop, profit = (not withIncomplete) and (value - oop) or nil, incomplete = withIncomplete },
   }
+end
+
+-- Compare crafting with selling every input raw, not with a zero-cost bag of materials.
+-- PriceLog provenance is required for this optional cross-addon recommendation.
+function M.CraftOpportunityForRecipe(r, price)
+  local cut = settings and settings.ahCut or 0.05
+  if type(cut) ~= "number" or cut < 0 or cut >= 1 or not r.min or not r.max or r.min <= 0 or r.max < r.min then return nil end
+  local output = price(r.product)
+  if not output then return nil end
+  local raw = 0
+  for _, g in ipairs(r.reagents) do
+    local p = price(g.id)
+    if not p then return nil end
+    local info = C.GetItemInfo(g.id)
+    local vendor = info and info.sellPrice or 0
+    raw = raw + math.max(vendor, math.floor(p * (1 - cut))) * g.n
+  end
+  return math.floor(output * (1 - cut) * (r.min + r.max) / 2) - raw
+end
+
+function M.CraftAlternative(itemID)
+  local pl = _G.KennyPriceLog
+  if C.InCombat() or not (type(pl) == "table" and type(pl.GetLatest) == "function") then return nil end
+  local now, memo = C.Now(), {}
+  local function price(id)
+    if memo[id] ~= nil then return memo[id] or nil end
+    local ok, r = pcall(pl.GetLatest, id)
+    local p, t
+    if ok and type(r) == "table" and r.market == "faction" then p, t = C.SafeNumber(r.p), C.SafeNumber(r.t) end
+    if not (p and p > 0 and p < math.huge and t and t > 0 and t <= now and now - t <= 3 * 86400) then p = nil end
+    memo[id] = p or false
+    return p
+  end
+  local best, checked = nil, 0
+  for _, r in ipairs(M.byReagent[itemID] or {}) do
+    if M.Knows(r) then
+      checked = checked + 1
+      if checked > 50 then break end
+      local extra = M.CraftOpportunityForRecipe(r, price)
+      if extra and extra > 0 and (not best or extra > best.extra) then
+        best = { product = r.product, name = M.Name(r.product), extra = extra }
+      end
+    end
+  end
+  return best
 end
 
 -- Recipe difficulty for your skill, the way the profession window colours it.
@@ -421,6 +583,8 @@ local function addLines(tooltip, itemID, expanded)
     tooltip:AddLine(("  7-day AH asking prices (%d observations): %s - %s, median %s"):format(
       market.observations, C.Money(market.min), C.Money(market.max), C.Money(market.median)), 0.6, 0.8, 0.8, true)
     tooltip:AddLine("  PriceLog: last seen " .. M.Ago(market.ageSeconds) .. " ago; not completed sales", 0.6, 0.6, 0.6, true)
+    if market.legacyObservations == nil then tooltip:AddLine("  Market provenance unavailable in this provider version", 0.7, 0.6, 0.4, true)
+    elseif market.legacyObservations > 0 then tooltip:AddLine(("  %d legacy observations may mix markets"):format(market.legacyObservations), 0.7, 0.6, 0.4, true) end
   end
   if have then
     for _, h in ipairs(have.holders) do
@@ -449,6 +613,8 @@ local function addLines(tooltip, itemID, expanded)
         (be.conservative ~= be.expected and (" (low yield: " .. C.Money(be.conservative) .. ")") or ""), 0.6, 0.8, 0.8, true)
       tooltip:AddLine("  Replacement cost; assumes all output sells, excludes lost deposits", 0.6, 0.6, 0.6, true)
     end
+    local recordedCost = M.RecordedCraftCost(r)
+    if recordedCost then tooltip:AddLine("  Recorded acquisition average / craft: " .. C.Money(recordedCost) .. " (not remaining stock basis)", 0.6, 0.8, 0.8, true) end
     local A = ns.Alts
     local n = 0
     for _, row in ipairs(A and A.WhoCanCraft(r) or {}) do
@@ -565,7 +731,7 @@ local function queueScan()
   -- TRADE_SKILL_LIST_UPDATE fires on every filter/search change; scan at most once per half second.
   if scanPending then return end
   scanPending = true
-  local function run() scanPending = false; if not C.InCombat() then Core.SafeCall("tradeskill", M.ScanTradeSkill) end end
+  local function run() scanPending = false; if not C.InCombat() then Core.SafeCall("tradeskill", M.ScanTradeSkill); Core.SafeCall("native profit", M.RefreshNativeProfit) end end
   if C_Timer and C_Timer.After then C_Timer.After(0.5, run) else run() end
 end
 M.QueueScan = queueScan
@@ -644,6 +810,37 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
   elseif lc == "order" and arg ~= "" then
     settings.sources = table.concat(P.Order(arg), ",")
     Core.Print("price order: " .. table.concat(P.Order(settings.sources), " > "))
+  elseif lc == "acquire" then
+    local id, qty, copper = arg:match("^(%d+)%s+(%d+)%s+(%d+)$")
+    if M.RecordAcquisition(tonumber(id), tonumber(qty), tonumber(copper)) then
+      Core.Print("recorded purchase; weighted unit cost " .. C.Money(math.ceil(M.RecordedUnitCost(tonumber(id)))))
+    else Core.Print("usage: /deb acquire <itemID> <quantity> <total copper>, out of combat") end
+  elseif lc == "cost" then
+    local id = M.ParseItem(arg)
+    local unit = id and M.RecordedUnitCost(id)
+    Core.Print(unit and ("Recorded average " .. M.Name(id) .. ": " .. C.Money(math.ceil(unit)) .. " per item (not remaining inventory basis)") or "no recorded purchase cost")
+  elseif lc == "clearcost" then
+    local id = tonumber(arg:match("^(%d+)%s+confirm$"))
+    local ledger = db.acquisitions and db.acquisitions[C.RealmFaction()]
+    if id and ledger and not C.InCombat() then ledger[id] = nil; Core.Print("cleared recorded acquisition cost for " .. id)
+    else Core.Print("usage: /deb clearcost <itemID> confirm, out of combat") end
+  elseif lc == "profits" then
+    local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+    local T = C_TradeSkillUI
+    if C.InCombat() or not (page and page.IsShown and page:IsShown() and T and T.GetFilteredRecipeIDs) then
+      Core.Print("open your profession window out of combat first.")
+    else
+      Core.SafeCall("profession profits", function()
+        local board, unknown, capped = M.NativeProfitBoard(T.GetFilteredRecipeIDs())
+        Core.Print(("Estimated profit per craft, %d priced / %d unknown%s:"):format(#board, unknown, capped and " (first 500 recipes)" or ""))
+        for i = 1, math.min(10, #board) do
+          local row = board[i]
+          Core.Print(("%d. %s: %s%s"):format(i, M.Name(row.product), row.profit < 0 and "-" or "+", C.Money(math.abs(row.profit))))
+        end
+        Core.Print("Assumes all output sells; excludes lost deposits.")
+      end)
+    end
+  elseif lc == "nativeprofit" then settings.nativeProfit = not settings.nativeProfit; Core.SafeCall("native profit", M.RefreshNativeProfit); Core.Print("native profession estimate " .. (settings.nativeProfit and "on" or "off"))
   elseif lc == "tooltip" then settings.tooltip = not settings.tooltip; Core.Print("tooltip line " .. (settings.tooltip and "on" or "off"))
   elseif lc == "altclick" then settings.altClick = not settings.altClick; Core.Print("alt-click " .. (settings.altClick and "on" or "off"))
   elseif lc == "export" then
@@ -655,7 +852,7 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
       "shared drop sources: " .. M.CountKeys(db.dropShares), "order " .. settings.sources,
       "characters " .. M.CountKeys(db.alts), "vendors " .. M.CountKeys(db.vendors.list), "shopping " .. M.CountKeys(db.shopping.items) })
   elseif lc == "help" then
-    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | sources | prefer <id> | order a,b,c | tooltip | altclick | export | import | report")
+    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | sources | prefer <id> | order a,b,c | tooltip | altclick | nativeprofit | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
     Core.Print("source ids: pricelog, auctionator, tsm, auctioneer, scan, baseline (always last)")
   else
     local id = M.ParseItem(msg)
