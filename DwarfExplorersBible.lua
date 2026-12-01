@@ -251,6 +251,20 @@ function M.NativeProfitText(recipeID)
   return first .. " | est. " .. sign .. C.Money(math.abs(pr.profit)) .. " / craft"
 end
 
+-- Explicit profession leaderboard uses the client's filtered recipe IDs, never changes native selection.
+function M.NativeProfitBoard(ids)
+  local board, unknown = {}, 0
+  if C.InCombat() or type(ids) ~= "table" then return board, unknown end
+  for i = 1, math.min(#ids, 500) do
+    local r = M.NativeRecipe(ids[i])
+    local p = r and M.Profit(r)
+    if p and p.profit ~= nil then board[#board + 1] = { product = r.product, profit = p.profit, ageSeconds = p.ageSeconds }
+    else unknown = unknown + 1 end
+  end
+  table.sort(board, function(x, y) if x.profit ~= y.profit then return x.profit > y.profit end return x.product < y.product end)
+  return board, unknown, #ids > 500
+end
+
 -- Optional native sidecar. No edits to the profession recipe list, crafting controls, or transaction.
 local nativePage, nativeLabel
 function M.RefreshNativeProfit()
@@ -307,6 +321,51 @@ function M.ProfitLines(r)
     buyAll = { cost = base.cost, profit = base.profit, incomplete = base.incomplete },
     withBags = { cost = oop, profit = (not withIncomplete) and (value - oop) or nil, incomplete = withIncomplete },
   }
+end
+
+-- Compare crafting with selling every input raw, not with a zero-cost bag of materials.
+-- PriceLog provenance is required for this optional cross-addon recommendation.
+function M.CraftOpportunityForRecipe(r, price)
+  local cut = settings and settings.ahCut or 0.05
+  if type(cut) ~= "number" or cut < 0 or cut >= 1 or not r.min or not r.max or r.min <= 0 or r.max < r.min then return nil end
+  local output = price(r.product)
+  if not output then return nil end
+  local raw = 0
+  for _, g in ipairs(r.reagents) do
+    local p = price(g.id)
+    if not p then return nil end
+    local info = C.GetItemInfo(g.id)
+    local vendor = info and info.sellPrice or 0
+    raw = raw + math.max(vendor, math.floor(p * (1 - cut))) * g.n
+  end
+  return math.floor(output * (1 - cut) * (r.min + r.max) / 2) - raw
+end
+
+function M.CraftAlternative(itemID)
+  local pl = _G.KennyPriceLog
+  if C.InCombat() or not (type(pl) == "table" and type(pl.GetLatest) == "function") then return nil end
+  local now, memo = C.Now(), {}
+  local function price(id)
+    if memo[id] ~= nil then return memo[id] or nil end
+    local ok, r = pcall(pl.GetLatest, id)
+    local p, t
+    if ok and type(r) == "table" and r.market == "faction" then p, t = C.SafeNumber(r.p), C.SafeNumber(r.t) end
+    if not (p and p > 0 and p < math.huge and t and t > 0 and t <= now and now - t <= 3 * 86400) then p = nil end
+    memo[id] = p or false
+    return p
+  end
+  local best, checked = nil, 0
+  for _, r in ipairs(M.byReagent[itemID] or {}) do
+    if M.Knows(r) then
+      checked = checked + 1
+      if checked > 50 then break end
+      local extra = M.CraftOpportunityForRecipe(r, price)
+      if extra and extra > 0 and (not best or extra > best.extra) then
+        best = { product = r.product, name = M.Name(r.product), extra = extra }
+      end
+    end
+  end
+  return best
 end
 
 -- Recipe difficulty for your skill, the way the profession window colours it.
@@ -765,6 +824,22 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
     local ledger = db.acquisitions and db.acquisitions[C.RealmFaction()]
     if id and ledger and not C.InCombat() then ledger[id] = nil; Core.Print("cleared recorded acquisition cost for " .. id)
     else Core.Print("usage: /deb clearcost <itemID> confirm, out of combat") end
+  elseif lc == "profits" then
+    local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+    local T = C_TradeSkillUI
+    if C.InCombat() or not (page and page.IsShown and page:IsShown() and T and T.GetFilteredRecipeIDs) then
+      Core.Print("open your profession window out of combat first.")
+    else
+      Core.SafeCall("profession profits", function()
+        local board, unknown, capped = M.NativeProfitBoard(T.GetFilteredRecipeIDs())
+        Core.Print(("Estimated profit per craft, %d priced / %d unknown%s:"):format(#board, unknown, capped and " (first 500 recipes)" or ""))
+        for i = 1, math.min(10, #board) do
+          local row = board[i]
+          Core.Print(("%d. %s: %s%s"):format(i, M.Name(row.product), row.profit < 0 and "-" or "+", C.Money(math.abs(row.profit))))
+        end
+        Core.Print("Assumes all output sells; excludes lost deposits.")
+      end)
+    end
   elseif lc == "nativeprofit" then settings.nativeProfit = not settings.nativeProfit; Core.SafeCall("native profit", M.RefreshNativeProfit); Core.Print("native profession estimate " .. (settings.nativeProfit and "on" or "off"))
   elseif lc == "tooltip" then settings.tooltip = not settings.tooltip; Core.Print("tooltip line " .. (settings.tooltip and "on" or "off"))
   elseif lc == "altclick" then settings.altClick = not settings.altClick; Core.Print("alt-click " .. (settings.altClick and "on" or "off"))
@@ -777,7 +852,7 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
       "shared drop sources: " .. M.CountKeys(db.dropShares), "order " .. settings.sources,
       "characters " .. M.CountKeys(db.alts), "vendors " .. M.CountKeys(db.vendors.list), "shopping " .. M.CountKeys(db.shopping.items) })
   elseif lc == "help" then
-    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | sources | prefer <id> | order a,b,c | tooltip | altclick | nativeprofit | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
+    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | sources | prefer <id> | order a,b,c | tooltip | altclick | nativeprofit | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
     Core.Print("source ids: pricelog, auctionator, tsm, auctioneer, scan, baseline (always last)")
   else
     local id = M.ParseItem(msg)
