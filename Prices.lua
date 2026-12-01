@@ -20,7 +20,7 @@ end
 -- Kenny's PriceLog: KennyPriceLog.GetLatest(itemID) -> { p = copper, t = time }.
 P.Register({ id = "pricelog", label = "PriceLog",
   available = function() return type(KennyPriceLog) == "table" and type(KennyPriceLog.GetLatest) == "function" end,
-  get = function(id) local r = KennyPriceLog.GetLatest(id); return r and pos(r.p), r and r.t end })
+  get = function(id) local r = KennyPriceLog.GetLatest(id); return r and pos(r.p), r and r.t, r and r.market == "legacy" and "PriceLog (legacy market)" or nil end })
 
 -- Auctionator: Auctionator.API.v1.GetAuctionPriceByItemID(callerID, itemID) (Source/API/v1/GetAuctionPrice.lua).
 P.Register({ id = "auctionator", label = "Auctionator",
@@ -76,8 +76,8 @@ function P.Get(itemID, setting)
     local s = P.byId[idv]
     local okA, avail = pcall(s.available)
     if okA and avail then
-      local ok, price, t = pcall(s.get, itemID)
-      if ok and price then return price, s.label, s.id, t end
+      local ok, price, t, label = pcall(s.get, itemID)
+      if ok and price then return price, type(label) == "string" and label or s.label, s.id, t end
     end
   end
   return nil
@@ -157,6 +157,12 @@ end
 
 -- Passive cache from your own AH searches (browse results and commodity searches). Never searches by itself.
 function P.Remember(itemID, unit, now)
+  -- When the newer PriceLog can classify the open AH, keep non-faction observations out of this fallback cache.
+  local pl = _G.KennyPriceLog
+  if type(pl) == "table" and type(pl.CurrentMarket) == "function" then
+    local ok, kind = pcall(pl.CurrentMarket)
+    if not ok or kind ~= "faction" then return end
+  end
   unit = pos(unit)
   if not (P.cache and itemID and unit) then return end
   local r = P.cache[itemID]
