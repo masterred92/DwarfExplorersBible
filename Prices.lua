@@ -80,7 +80,7 @@ function P.Get(itemID, setting)
       price = ok and pos(price)
       t = C.SafeNumber(t)
       -- Future timestamps are invalid, not fresh observations. Preserve the user's source order.
-      if price and (not t or t <= C.Now()) then return price, type(label) == "string" and label or s.label, s.id, t end
+      if price and (s.id == "baseline" or not t or t <= C.Now()) then return price, type(label) == "string" and label or s.label, s.id, t end
     end
   end
   return nil
