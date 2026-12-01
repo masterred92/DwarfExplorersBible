@@ -11,7 +11,7 @@ local SCHEMA = 4
 -- filterMakeNow = "Make now" (craftable from your bags + bank; makeNowAlts adds what your alts hold).
 -- bestSkillUp sorts orange > yellow > green, cheapest per skill point.
 local DEFAULTS = { sources = table.concat(P.DEFAULT_ORDER, ","), tooltip = true, altClick = true, ahCut = 0.05, chainDepth = 3,
-  filterKnown = false, filterMine = true, filterPriced = false, filterMakeNow = false, makeNowAlts = false, bestSkillUp = false }
+  filterKnown = false, filterMine = true, filterPriced = false, filterMakeNow = false, makeNowAlts = false, bestSkillUp = false, nativeProfit = true }
 local db, settings, char, charKey
 M.byReagent, M.byProduct, M.recipes, M.byCamp = {}, {}, {}, {}
 
@@ -177,6 +177,75 @@ function M.BreakEven(r)
   end
   local function unit(yield) return math.ceil(cost / (yield * (1 - cut))) end
   return { cost = cost, expected = unit((r.min + r.max) / 2), conservative = unit(r.min), optimistic = unit(r.max) }
+end
+
+-- Selected native recipe: read the actual client schematic, not a guessed recipe by item name.
+-- Do not price alternative/optional reagent choices or unsupported recipes as fixed-cost recipes.
+function M.NativeRecipe(recipeID)
+  if C.InCombat() then return nil end
+  recipeID = C.SafeNumber(recipeID)
+  local T = C_TradeSkillUI
+  if not recipeID or not (T and T.GetRecipeSchematic) then return nil end
+  if (T.IsTradeSkillLinked and T.IsTradeSkillLinked()) or (T.IsTradeSkillGuild and T.IsTradeSkillGuild())
+    or (T.IsNPCCrafting and T.IsNPCCrafting()) then return nil end
+  local ok, sch = pcall(T.GetRecipeSchematic, recipeID, false)
+  if not ok or type(C.Safe(sch)) ~= "table" then return nil end
+  local out, low, high = C.SafeNumber(sch.outputItemID), C.SafeNumber(sch.quantityMin), C.SafeNumber(sch.quantityMax)
+  if not (out and out > 0 and low and low > 0 and high and high >= low and type(C.Safe(sch.reagentSlotSchematics)) == "table") then return nil end
+  local r = { product = out, min = low, max = high, reagents = {} }
+  for _, slot in ipairs(sch.reagentSlotSchematics) do
+    if type(C.Safe(slot)) ~= "table" or C.Safe(slot.required) ~= true then return nil end
+    local options = C.Safe(slot.reagents)
+    local n = C.SafeNumber(slot.quantityRequired)
+    if type(options) ~= "table" or #options ~= 1 or not n or n <= 0 or type(C.Safe(options[1])) ~= "table" then return nil end
+    local id = C.SafeNumber(options[1].itemID)
+    if not id or id <= 0 then return nil end
+    r.reagents[#r.reagents + 1] = { id = id, n = n }
+  end
+  if #r.reagents == 0 then return nil end
+  return r
+end
+
+function M.NativeProfitText(recipeID)
+  local r = M.NativeRecipe(recipeID)
+  if not r then return "DEB: recipe estimate unavailable" end
+  local be, pr = M.BreakEven(r), M.Profit(r)
+  if not be then return "DEB: missing reagent prices" end
+  local first = "DEB: break-even " .. C.Money(be.expected) .. " / item"
+  if not pr.profit then return first .. " | output price unknown" end
+  local sign = pr.profit < 0 and "-" or "+"
+  return first .. " | est. " .. sign .. C.Money(math.abs(pr.profit)) .. " / craft"
+end
+
+-- Optional native sidecar. No edits to the profession recipe list, crafting controls, or transaction.
+local nativePage, nativeLabel
+function M.RefreshNativeProfit()
+  if not settings or C.InCombat() or not settings.nativeProfit then
+    if nativeLabel and not C.InCombat() then nativeLabel:Hide() end
+    return
+  end
+  local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+  if not (page and page.IsShown and page:IsShown() and page.SchematicForm and page.SchematicForm.GetRecipeInfo) then
+    if nativeLabel then nativeLabel:Hide() end
+    return
+  end
+  if page ~= nativePage then
+    if not (hooksecurefunc and page.SelectRecipe) then return end
+    nativePage = page
+    local panel = CreateFrame("Frame", nil, page)
+    panel:SetSize(420, 28)
+    panel:SetPoint("TOP", page, "BOTTOM", 0, -4)
+    local label = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetAllPoints(panel); label:SetJustifyH("CENTER")
+    panel.text = label
+    nativeLabel = panel
+    hooksecurefunc(page, "SelectRecipe", function() Core.SafeCall("native profit", M.RefreshNativeProfit) end)
+  end
+  local ok, info = pcall(page.SchematicForm.GetRecipeInfo, page.SchematicForm)
+  local id = ok and type(C.Safe(info)) == "table" and C.SafeNumber(info.recipeID)
+  if not id then nativeLabel:Hide(); return end
+  nativeLabel.text:SetText(M.NativeProfitText(id))
+  nativeLabel:Show()
 end
 
 -- Buy-all vs mats-in-bags, for one craft. buyAll = every reagent bought; withBags = only what your bags + bank
@@ -565,7 +634,7 @@ local function queueScan()
   -- TRADE_SKILL_LIST_UPDATE fires on every filter/search change; scan at most once per half second.
   if scanPending then return end
   scanPending = true
-  local function run() scanPending = false; if not C.InCombat() then Core.SafeCall("tradeskill", M.ScanTradeSkill) end end
+  local function run() scanPending = false; if not C.InCombat() then Core.SafeCall("tradeskill", M.ScanTradeSkill); Core.SafeCall("native profit", M.RefreshNativeProfit) end end
   if C_Timer and C_Timer.After then C_Timer.After(0.5, run) else run() end
 end
 M.QueueScan = queueScan
@@ -644,6 +713,7 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
   elseif lc == "order" and arg ~= "" then
     settings.sources = table.concat(P.Order(arg), ",")
     Core.Print("price order: " .. table.concat(P.Order(settings.sources), " > "))
+  elseif lc == "nativeprofit" then settings.nativeProfit = not settings.nativeProfit; Core.SafeCall("native profit", M.RefreshNativeProfit); Core.Print("native profession estimate " .. (settings.nativeProfit and "on" or "off"))
   elseif lc == "tooltip" then settings.tooltip = not settings.tooltip; Core.Print("tooltip line " .. (settings.tooltip and "on" or "off"))
   elseif lc == "altclick" then settings.altClick = not settings.altClick; Core.Print("alt-click " .. (settings.altClick and "on" or "off"))
   elseif lc == "export" then
