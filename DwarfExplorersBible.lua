@@ -524,6 +524,8 @@ local function addLines(tooltip, itemID, expanded)
     tooltip:AddLine(("  7-day AH asking prices (%d observations): %s - %s, median %s"):format(
       market.observations, C.Money(market.min), C.Money(market.max), C.Money(market.median)), 0.6, 0.8, 0.8, true)
     tooltip:AddLine("  PriceLog: last seen " .. M.Ago(market.ageSeconds) .. " ago; not completed sales", 0.6, 0.6, 0.6, true)
+    if market.legacyObservations == nil then tooltip:AddLine("  Market provenance unavailable in this provider version", 0.7, 0.6, 0.4, true)
+    elseif market.legacyObservations > 0 then tooltip:AddLine(("  %d legacy observations may mix markets"):format(market.legacyObservations), 0.7, 0.6, 0.4, true) end
   end
   if have then
     for _, h in ipairs(have.holders) do
