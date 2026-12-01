@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+- With a compatible PriceLog installed, expanded item tooltips show seven-day observed asking-price range, median, sample count and freshness.
+- Invalid, outdated or missing provider data is ignored; observations are explicitly not completed sales.
+- Standalone use and short tooltips remain supported.
+
 ## 1.3.0
 - Four tabs: Materials, Shopping, Seeds and Alts, with `/deb materials`, `/deb shop`, `/deb seeds` and `/deb alts`.
 - Bag and bank counts per character. Bags are read once after a burst of bag changes and never in combat; the bank is read while it's open and remembered. Only items the addon has a use for are saved.
