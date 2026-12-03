@@ -126,6 +126,8 @@ M.check(RM.VendorCapped(13468), "Black Lotus is flagged as vendor-sold in Foreve
 tip = tooltipFor(13468)
 M.check(tip:find("Sold by a vendor in Forever", 1, true), "Black Lotus tooltip says a vendor sells it")
 C_AuctionHouse = { GetBrowseResults = function() return { { itemKey = { itemID = 13468 }, minPrice = 90000, totalQuantity = 2 } } end }
+GetRealZoneText = function() return "Orgrimmar" end
+M.fire("AUCTION_HOUSE_SHOW")
 M.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 M.check(RM.ReagentPrice(13468) == 90000, "no vendor price seen yet: AH price")
 GetMerchantNumItems = function() return 2 end

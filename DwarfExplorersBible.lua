@@ -754,8 +754,8 @@ f:SetScript("OnEvent", function(_, event, arg1)
       P.ReadMerchant(rows)
       if ns.Vendors then ns.Vendors.Record(rows) end
     end)
-  elseif event == "AUCTION_HOUSE_SHOW" then P.ahOpen = true
-  elseif event == "AUCTION_HOUSE_CLOSED" then P.ahOpen = false; if ns.Cache then ns.Cache.Bump() end
+  elseif event == "AUCTION_HOUSE_SHOW" then P.ahOpen, P.live = true, {}; if ns.Cache then ns.Cache.Bump() end
+  elseif event == "AUCTION_HOUSE_CLOSED" then P.ahOpen, P.live = false, nil; if ns.Cache then ns.Cache.Bump() end
   elseif event == "PLAYER_LOGIN" then
     if TooltipDataProcessor and Enum and Enum.TooltipDataType then
       TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, OnItemTooltip)

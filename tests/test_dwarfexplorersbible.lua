@@ -69,13 +69,17 @@ linked = false
 local p, label, id = RM.Price(2589)
 M.check(p == 24 and id == "baseline" and label == "Forever baseline", "bundled baseline when nothing live is installed")
 C_AuctionHouse = { GetBrowseResults = function() return { { itemKey = { itemID = 2589 }, minPrice = 25, totalQuantity = 40 } } end }
+GetRealZoneText = function() return "Orgrimmar" end
+M.fire("AUCTION_HOUSE_SHOW")
 M.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 p, label, id = RM.Price(2589)
-M.check(p == 25 and id == "scan" and label == "Dwarf Explorer's Bible scan", "scan cache from your own AH browse beats the baseline")
+M.check(p == 25 and id == "live" and label == "live AH", "scan cache from your own AH browse beats the baseline")
 C_AuctionHouse.GetNumCommoditySearchResults = function() return 1 end
 C_AuctionHouse.GetCommoditySearchResultInfo = function() return { unitPrice = 900, quantity = 3 } end
 M.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2996)
 M.check(RM.Price(2996) == 900, "commodity search cached")
+
+M.fire("AUCTION_HOUSE_CLOSED")
 
 -- Auctionator (API v1)
 local callers = {}

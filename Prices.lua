@@ -47,7 +47,7 @@ P.Register({ id = "auctioneer", label = "Auctioneer",
 -- Our own cache, filled from AH searches you do yourself (always available).
 P.Register({ id = "scan", label = "Dwarf Explorer's Bible scan",
   available = function() return true end,
-  get = function(id) local r = P.cache and P.cache[id]; return r and pos(r.p), r and r.t end })
+  get = function(id) local r = P.cache and P.cache[id]; return r and pos(r.p), r and r.t, r and r.market ~= "faction" and "DEB scan (legacy market)" or nil end })
 
 -- Bundled Forever baseline (optional ns.BaselinePrices = { market, capturedAt, prices = { [itemID] = copper } }).
 -- Always last: any live source beats it. Its time is the capture time, so the UI can say "Forever baseline (Nov 27)".
@@ -132,7 +132,7 @@ local function result(price, kind, source, label, t, now)
 end
 
 local function ahPrice(itemID, setting, now)
-  local live = P.cache and P.cache[itemID]
+  local live = P.live and P.live[itemID]
   if P.ahOpen and live and live.t and live.t > 0 and live.t <= now and now - live.t <= P.LIVE_SECONDS and pos(live.p) then
     return pos(live.p), "live AH", "live", live.t
   end
@@ -167,19 +167,26 @@ function P.Resolve(itemID, side, setting)
 end
 
 -- Passive cache from your own AH searches (browse results and commodity searches). Never searches by itself.
+local capitals = { ["Stormwind City"] = "Alliance", Stormwind = "Alliance", Ironforge = "Alliance", Darnassus = "Alliance",
+  Orgrimmar = "Horde", ["Thunder Bluff"] = "Horde", Undercity = "Horde" }
 function P.Remember(itemID, unit, now)
   -- When the newer PriceLog can classify the open AH, keep non-faction observations out of this fallback cache.
+  if not P.ahOpen or not P.live then return end
   local pl = _G.KennyPriceLog
   if type(pl) == "table" and type(pl.CurrentMarket) == "function" then
     local ok, kind = pcall(pl.CurrentMarket)
     if not ok or kind ~= "faction" then return end
+  else
+    local zone = GetRealZoneText and C.Safe(GetRealZoneText())
+    if capitals[zone] ~= (UnitFactionGroup and C.Safe(UnitFactionGroup("player"))) or not capitals[zone] then return end
   end
   unit = pos(unit)
   if not (P.cache and itemID and unit) then return end
+  P.live[itemID] = { p = unit, t = now }
+  if ns.Cache then ns.Cache.Bump() end
   local r = P.cache[itemID]
-  if not r or (now - (r.t or 0)) > 3600 or unit < r.p then
-    P.cache[itemID] = { p = unit, t = now }
-    if ns.Cache then ns.Cache.Bump() end
+  if not r or r.market ~= "faction" or (now - (r.t or 0)) > 3600 or unit < r.p then
+    P.cache[itemID] = { p = unit, t = now, market = "faction" }
   end
 end
 
