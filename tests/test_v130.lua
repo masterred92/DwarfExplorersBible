@@ -120,7 +120,7 @@ M.check(#P.Order(RM.Settings().sources) == 6 and P.Order("baseline,pricelog")[6]
 local r = RM.Resolve(2589, "sell")
 M.check(r.price == 33 and r.source == "pricelog" and r.label == "PriceLog", "a live PriceLog price beats the bundled baseline")
 -- 4306 (Silk Cloth) is in the bundle (199c) and not in PriceLog; a scan still wins.
-P.cache[4306] = { p = 50, t = M.now - 10 }; bump()
+P.cache[4306] = { p = 50, t = M.now - 10, market = "faction" }; bump()
 r = RM.Resolve(4306, "sell")
 M.check(r.price == 50 and r.source == "scan" and r.label == "Dwarf Explorer's Bible scan", "a live scan beats the bundled baseline")
 P.cache[4306] = nil; bump()

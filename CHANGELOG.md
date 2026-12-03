@@ -1,3 +1,7 @@
+## 1.4.2
+
+- Scope passive auction observations to the faction market and the current auction house visit. Label older cache records with their unknown market.
+
 ## 1.4.1
 
 - Refined the existing dark-brown and gold Materials, Shopping, Seeds and Alts layout: clearer columns, search, selected tabs and section headers, full details on hover and a direct Sources button.
