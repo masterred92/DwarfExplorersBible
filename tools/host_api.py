@@ -6,6 +6,7 @@ Host checkouts used (checked on 2026-10-26):
   LibDataBroker-1.1, TomTom 4.3.13, Bagnon 12.1.7.
 """
 HOST = {
+    "DropTablesData": "Forever Drop Tables Data public format 1, DropTables_Data/Api.lua",
     "Auctionator": "Auctionator global; Auctionator.API.v1.GetAuctionPriceByItemID(callerID, itemID) in Source/API/v1/GetAuctionPrice.lua (Forever build 341)",
     "TSM_API": "TradeSkillMaster global; TSM_API.GetCustomPriceValue(customPriceStr, itemString) in Core/API.lua (no Forever build yet)",
     "AucAdvanced": "Auctioneer global; AucAdvanced.API.GetMarketValue(itemLink, serverKey) in Auc-Advanced/CoreAPI.lua (Auctioneer (Forever) 4.0.0)",

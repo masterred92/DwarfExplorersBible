@@ -1,3 +1,9 @@
+## 1.5.0
+
+- Added Forever community farming sources for 199 crafting materials. Compare drop frequency per opened corpse with personal observations and scroll the full source list.
+- Count identifiable player or party kills separately from looted corpses. Existing counts retain their original meaning.
+- Include corpses with zero sightings from DEB contributors in the shared sample. Count crafting reagents outside the trade-goods item class.
+
 ## 1.4.2
 
 - Scope passive auction observations to the faction market and the current auction house visit. Label older cache records with their unknown market.

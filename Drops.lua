@@ -3,7 +3,7 @@
 -- loots, targets or clicks anything. Every client value goes through the secret guards in Compat.lua: if the mob's
 -- GUID or any item in the window is hidden, the whole window is skipped, so a rate is never built from a partial look;
 -- every corpse GUID that could still be read is then marked done, so reopening it half-looted can't count it either.
--- No bundled loot database. Rates come from corpses you loot, plus drop strings you import
+-- DEB observation rates come from corpses you loot, plus drop strings you import
 -- or that other Dwarf Explorer's Bible users in your party or guild share with you.
 -- Shared counts are stored apart from your own and added together for display; the list of
 -- corpse GUIDs used to avoid double-counting (dropDone) is never shared.
@@ -38,6 +38,8 @@ function L.Attach(d)
   db.drops = type(db.drops) == "table" and db.drops or {}
   db.dropKills = type(db.dropKills) == "table" and db.dropKills or {}
   db.mobNames = type(db.mobNames) == "table" and db.mobNames or {}
+  db.confirmedKills = type(db.confirmedKills) == "table" and db.confirmedKills or {}
+  db.confirmedDone = type(db.confirmedDone) == "table" and db.confirmedDone or {}
   db.dropDone = type(db.dropDone) == "table" and db.dropDone or {}
   db.dropShares = type(db.dropShares) == "table" and db.dropShares or {}
   db.mobZones = type(db.mobZones) == "table" and db.mobZones or {}
@@ -70,10 +72,19 @@ local function isDone(guid)
   return false
 end
 
-local function markDone(guid)
-  local list = db.dropDone
+local function markDone(guid, list)
+  list = list or db.dropDone
   list[#list + 1] = guid
   while #list > L.DONE_SIZE do table.remove(list, 1) end
+end
+
+-- PARTY_KILL records a kill credited to the player or their party, even without a loot window.
+function L.OnKill(guid)
+  local cid = L.CreatureID(guid)
+  if not (cid and db) then return end
+  for _, previous in ipairs(db.confirmedDone) do if previous == guid then return end end
+  markDone(guid, db.confirmedDone)
+  db.confirmedKills[cid] = (db.confirmedKills[cid] or 0) + 1
 end
 
 -- Corpse GUIDs one slot came from. Returns a list, or false when the client hid any of it.
@@ -126,8 +137,8 @@ function L.ReadWindow()
       if kind == SLOT_ITEM and not id then return nil, "hidden item" end
       if id then
         local classID = C.GetItemClass(id)
-        if not classID then return nil, "hidden item" end
-        if classID == TRADE_GOODS then
+        if not classID and not M.byReagent[id] then return nil, "hidden item" end
+        if classID == TRADE_GOODS or M.byReagent[id] then
           for _, g in ipairs(srcs) do corpses[g][id] = true end
         end
       end
@@ -216,7 +227,7 @@ end
 
 function L.OnLootOpened(isFromItem)
   if not db then return 0, "not loaded" end
-  if C.Safe(isFromItem) ~= false and isFromItem ~= nil then return 0, "item" end
+  if C.IsSecret(isFromItem) or isFromItem then return 0, "item" end
   if IsFishingLoot then
     local fishing = IsFishingLoot()
     if C.IsSecret(fishing) then return 0, "fishing" end
@@ -311,6 +322,9 @@ function L.Combined()
   local kills, drops, names = {}, {}, {}
   addCounts(kills, drops, names, { kills = db and db.dropKills, drops = db and db.drops, names = db and db.mobNames })
   for _, sh in pairs(db and db.dropShares or {}) do addCounts(kills, drops, names, sh) end
+  for cid, items in pairs(drops) do
+    for _, counts in pairs(items) do counts.loots = kills[cid] or counts.loots end
+  end
   combinedCache = { kills = kills, drops = drops, names = names }
   return combinedCache
 end
@@ -397,10 +411,10 @@ function L.MobName(cid)
   for _, sh in pairs(db and db.dropShares or {}) do
     if sh.names and sh.names[cid] then return sh.names[cid] end
   end
-  return "NPC " .. tostring(cid)
+  return ns.DropReference.Name(cid) or ("NPC " .. tostring(cid))
 end
 function L.Kills(cid) local c = L.Combined(); return c.kills[cid] or 0 end
-function L.Label(n) return ("from %d kills"):format(n) end
+function L.Label(n) return ("from %d looted corpses"):format(n) end
 function L.Percent(e) return math.floor(e.seen * 100 / e.loots + 0.5) end
 
 -- Trade goods a mob drops, once MIN_LOOTS combined kills have been counted, most likely first.
@@ -428,11 +442,28 @@ function L.SourcesOf(itemID)
     local e = rec[itemID]
     if e and e.seen > 0 then
       kills = kills + e.loots
-      if e.loots >= L.MIN_LOOTS then rows[#rows + 1] = { cid = cid, loots = e.loots, seen = e.seen }
-      else learning = learning + 1 end
+      rows[#rows + 1] = { cid = cid, loots = e.loots, seen = e.seen }
+      if e.loots < L.MIN_LOOTS then learning = learning + 1 end
     end
   end
+  local byMob = {}
+  for _, row in ipairs(rows) do byMob[row.cid] = row end
+  for _, ref in ipairs(ns.DropReference.Sources(itemID)) do
+    local row = byMob[ref.cid]
+    if not row then
+      row = { cid = ref.cid }
+      rows[#rows + 1] = row
+    end
+    row.debLoots, row.debSeen = row.loots, row.seen
+    row.community, row.loots, row.seen = true, ref.loots, ref.seen
+  end
+  for _, row in ipairs(rows) do
+    row.personalLoots = db and db.dropKills[row.cid] or 0
+    local items = db and db.drops[row.cid]
+    row.personalSeen = items and items[itemID] and items[itemID].seen or 0
+  end
   table.sort(rows, function(a, b)
+    if (a.loots >= L.MIN_LOOTS) ~= (b.loots >= L.MIN_LOOTS) then return a.loots >= L.MIN_LOOTS end
     if a.seen * b.loots ~= b.seen * a.loots then return a.seen * b.loots > b.seen * a.loots end
     return a.cid < b.cid
   end)
@@ -445,10 +476,22 @@ function L.AddUnitLines(tooltip, guid, name)
   if not cid or not db then return end
   name = str(name)
   if name and db.mobNames[cid] ~= name then db.mobNames[cid] = name; invalidateCombined() end
+  local confirmed = db.confirmedKills[cid]
+  if confirmed or db.dropKills[cid] then
+    tooltip:AddLine(("Recorded party kills: %d   Corpses you looted: %d"):format(confirmed or 0, db.dropKills[cid] or 0))
+  end
+  local reference = ns.DropReference.ForMob(cid)
+  if reference then
+    tooltip:AddLine(("Forever community materials (%d looted corpses)"):format(reference[1].loots), 0.4, 0.8, 1)
+    for i = 1, math.min(4, #reference) do
+      local row = reference[i]
+      tooltip:AddDoubleLine("  " .. M.Name(row.item), L.Percent(row) .. "%")
+    end
+  end
   local kills = L.Kills(cid)
   if kills > 0 and kills < L.MIN_LOOTS then
     -- Mist (BCD3E6), the style table's idle text colour.
-    tooltip:AddLine(("Learning drops: %d of %d kills"):format(kills, L.MIN_LOOTS), 0.74, 0.83, 0.90)
+    tooltip:AddLine(("Learning drops: %d of %d looted corpses"):format(kills, L.MIN_LOOTS), 0.74, 0.83, 0.90)
     return
   end
   local rates = L.RatesFor(cid)
@@ -473,9 +516,12 @@ end
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
 f:RegisterEvent("LOOT_OPENED")
+f:RegisterEvent("PARTY_KILL")
 f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
-  if event == "LOOT_OPENED" then
+  if event == "PARTY_KILL" then
+    L.OnKill(arg2)
+  elseif event == "LOOT_OPENED" then
     Core.SafeCall("loot", L.OnLootOpened, arg2)
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     L.OnCast(arg1, arg2, arg3)

@@ -23,6 +23,7 @@ C_Item = { GetItemInfoInstant = function(id) if CLASS[id] then return id, "", ""
 KennyDwarfExplorersBibleDB = { schema = 1, settings = { tooltip = false }, chars = {}, extra = {}, names = {}, cache = {} }
 
 local ns = M.loadAddon(".", "DwarfExplorersBible")
+ns.CommunityDrops = nil -- isolate the DEB observations used by this fixture
 M.fire("PLAYER_LOGIN")
 local RM, Dr = ns.RM, ns.Drops
 local db = KennyDwarfExplorersBibleDB
@@ -227,7 +228,7 @@ M.check(db.dropKills[299] == 19 and db.drops[299][2589].loots == 19 and db.drops
 M.check(db.drops[299][4865] == nil, "trade goods only (junk not stored)")
 M.check(#Dr.RatesFor(299) == 0, "no rate below 20 kills")
 local _, summary = RM.DropsSummary(2589)
-M.check(summary:find("after 20", 1, true), "material page: still learning")
+M.check(summary:find("small sample", 1, true), "material page: still learning")
 local last = wolf({ 2589 })
 M.check(db.drops[299][2589].loots == 20 and db.drops[299][2589].seen == 5, "20th kill")
 local rates = Dr.RatesFor(299)
@@ -364,7 +365,7 @@ db.settings.tooltip = nil
 tipLines = {}
 postCalls[2](GameTooltip, { guid = WOLF, lines = { { leftText = "Timber Wolf" } } })
 local tip = table.concat(tipLines, "\n")
-M.check(tip:find("from " .. db.dropKills[299] .. " kills", 1, true) and not tip:find("from your ", 1, true) and tip:find("Linen Cloth", 1, true), "mob tooltip: rate, 'from N kills'")
+M.check(tip:find("from " .. db.dropKills[299] .. " looted corpses", 1, true) and not tip:find("from your ", 1, true) and tip:find("Linen Cloth", 1, true), "mob tooltip: rate, 'from N kills'")
 M.check(tip:find("Light Leather = 4%", 1, true) and tip:find("Linen Cloth = ", 1, true), "every trade good over the threshold, with its rate")
 M.check(tip:find("Linen Cloth", 1, true) < tip:find("Light Leather", 1, true), "most likely first")
 tipLines = {}
@@ -373,7 +374,7 @@ postCalls[2](GameTooltip, { guid = secretGuid })
 M.check(#tipLines == 0, "secret mob GUID on the tooltip: nothing added")
 tipLines = {}
 postCalls[2](GameTooltip, { guid = "Creature-0-4372-0-1-1922-00000BBBB9" })
-M.check(#tipLines == 1 and tipLines[1] == "Learning drops: 1 of 20 kills", "mob under 20 kills: only the grey 'Learning drops' line")
+M.check(#tipLines == 2 and tipLines[2] == "Learning drops: 1 of 20 looted corpses", "mob under 20 kills: only the grey 'Learning drops' line")
 tipLines = {}
 postCalls[2](GameTooltip, { guid = WOLF, lines = { { leftText = "Timber Wolf" } } })
 M.check(not table.concat(tipLines, "\n"):find("Learning drops", 1, true), "no 'Learning drops' line at 20+ kills")
@@ -381,22 +382,22 @@ tipLines = {}
 postCalls[2](GameTooltip, { guid = "Creature-0-4372-0-1-3-00000CCCC1" })
 M.check(#tipLines == 0, "a mob you've never looted: nothing added")
 local title, sum, list = RM.DropsSummary(2589)
-M.check(title == ("Drops from (%d kills)"):format(db.drops[299][2589].loots)
-  and sum:find("Timber Wolf", 1, true) and sum:find("from " .. db.drops[299][2589].loots .. " kills", 1, true) and not sum:find("from your ", 1, true) and #list == 1, "material page 'Drops from'")
+M.check(title == "Drops from (1 mob)"
+  and sum:find("Timber Wolf", 1, true) and sum:find("from " .. db.drops[299][2589].loots .. " looted corpses", 1, true) and not sum:find("from your ", 1, true) and #list == 1, "material page 'Drops from'")
 -- 'N kills' counts only the mobs listed: add a second mob under 20 kills that dropped linen.
 db.drops[1922][2589] = { loots = 5, seen = 2 }
 Dr.InvalidateCombined()
 local title2, sum2, list2 = RM.DropsSummary(2589)
-M.check(title2 == title and #list2 == 1 and sum2:find("Timber Wolf", 1, true), "'N kills' counts only the listed mobs, not the ones under 20")
+M.check(title2 == "Drops from (2 mobs)" and #list2 == 2 and sum2:find("Timber Wolf", 1, true), "'N kills' counts only the listed mobs, not the ones under 20")
 M.check(RM.DropsSummary(2934) == "Drops from", "no mob listed yet: plain 'Drops from'")
 RM.Open(2589)
 local Wd = RM.Frame()
-M.check(Wd.dropsTitle:GetText() == title, "window shows the Drops from line")
+M.check(Wd.dropsTitle:GetText() == title2, "window shows the Drops from line")
 -- The overlay: + opens it, and the same button (now -), Escape and Back each close it.
 local histBefore = #st.history
 Wd.dropsToggle.scripts.OnClick(Wd.dropsToggle)
 M.check(RM.DropsOverlayShown() and Wd.dropsPanel.lines[1]:GetText():find("Timber Wolf", 1, true), "+ opens the drops list")
-M.check(Wd.dropsPanel.title:GetText() == title, "overlay header row: 'Drops from (N kills)'")
+M.check(Wd.dropsPanel.title:GetText() == title2, "overlay header row: 'Drops from (N kills)'")
 M.check(not Wd.scroll.shown, "the recipe list's scrollbar is hidden under the overlay")
 Wd.dropsPanel.close.scripts.OnClick(Wd.dropsPanel.close)
 M.check(not RM.DropsOverlayShown(), "the (-) in the overlay's header closes it")
@@ -457,7 +458,9 @@ for cid = 5000, 5019 do db.drops[cid] = { [2934] = { loots = 20, seen = 5 } } en
 Dr.InvalidateCombined()
 RM.Navigate(2934, true); RM.SetDropsOverlay(true)
 local P, fitN = RM.Frame().dropsPanel, RM.DropsLines()
-M.check(#P.lines == fitN and fitN < 20 and P.lines[fitN].shown and P.lines[fitN]:GetText():find("+" .. (20 - fitN + 1) .. " more mobs", 1, true),
-  "overlay: " .. fitN .. " lines fit, the last says how many more")
+P.scripts.OnMouseWheel(P, -20)
+M.check(P.offset == 20 - fitN and P.lines[fitN]:GetText():find("5019", 1, true), "scroll reaches last drop source")
+P.scripts.OnMouseWheel(P, 20)
+M.check(P.offset == 0, "scroll returns to first source")
 RM.SetDropsOverlay(false)
 M.done("UI and drops")

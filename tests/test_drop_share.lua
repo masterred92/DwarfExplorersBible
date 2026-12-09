@@ -15,6 +15,7 @@ C_Item = { GetItemInfoInstant = function() end }
 
 KennyDwarfExplorersBibleDB = { schema = 1, settings = {}, chars = {}, extra = {}, names = {}, cache = {} }
 local ns = M.loadAddon(".", "DwarfExplorersBible")
+ns.CommunityDrops = nil -- isolate the DEB observations used by this fixture
 local RM, Dr, Sh = ns.RM, ns.Drops, ns.DropShare
 local db = KennyDwarfExplorersBibleDB
 db.dropShareId = "alicehost01"
@@ -113,9 +114,9 @@ M.check(#Dr.RatesFor(700) == 0, "10 personal kills: still learning")
 Sh.Import(snapOf("bobhostaaaa", { [700] = 10 }, { [700] = { [2589] = { loots = 10, seen = 3 } } }, { [700] = "Prowler" }), true)
 local r700 = Dr.RatesFor(700)
 M.check(#r700 == 1 and r700[1].loots == 20 and r700[1].seen == 5 and Dr.Kills(700) == 20, "10 + 10 combined kills shows a rate")
-M.check(Dr.Label(20) == "from 20 kills" and not Dr.Label(20):find("your", 1, true), "label is 'from N kills'")
+M.check(Dr.Label(20) == "from 20 looted corpses" and not Dr.Label(20):find("your", 1, true), "label is 'from N kills'")
 local title, sum = RM.DropsSummary(2589)
-M.check(title == "Drops from (20 kills)" and sum:find("from 20 kills", 1, true) and not (title .. sum):find("your", 1, true),
+M.check(title == "Drops from (1 mob)" and sum:find("from 20 looted corpses", 1, true) and not (title .. sum):find("your", 1, true),
   "material page uses combined 'from N kills' wording")
 -- Mob tooltip must use combined kills too (10 personal + 10 shared = 20).
 local tipLines = {}
@@ -124,7 +125,7 @@ rawset(tip, "AddLine", function(_, s) tipLines[#tipLines + 1] = s end)
 rawset(tip, "AddDoubleLine", function(_, a, b) tipLines[#tipLines + 1] = a .. " = " .. b end)
 Dr.AddUnitLines(tip, "Creature-0-4372-0-1-700-00000AAAA1", "Prowler")
 local tipText = table.concat(tipLines, "\n")
-M.check(not tipText:find("Learning drops", 1, true) and tipText:find("from 20 kills", 1, true),
+M.check(not tipText:find("Learning drops", 1, true) and tipText:find("from 20 looted corpses", 1, true),
   "mob tooltip shows combined rates when personal kills are under 20")
 
 

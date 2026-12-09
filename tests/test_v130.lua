@@ -43,6 +43,7 @@ local plPrices = { [2589] = 33, [2996] = 200, [2447] = 20, [2449] = 15, [2770] =
 KennyPriceLog = { GetLatest = function(id) local p = plPrices[id]; return p and { p = p, t = M.now - 120 } or nil end }
 
 local ns = M.loadAddon(".", "DwarfExplorersBible")
+ns.CommunityDrops = nil -- isolate the DEB observations used by this fixture
 M.fire("PLAYER_LOGIN")
 M.advance(1)
 for name, l in pairs(LEVELS) do byMap[ns.Zones.zones[name].map] = l end

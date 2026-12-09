@@ -239,7 +239,7 @@ function M.CalloutCard(id, zone, level)
     local names = {}
     for i = 1, math.min(3, #wf.unplaced) do names[#names + 1] = wf.unplaced[i].name or ("mob " .. wf.unplaced[i].cid) end
     return { kind = "unplaced", style = "away", pill = "Drops from mobs",
-      detail = table.concat(names, ", ") .. " (zone not seen yet: kill one and DEB remembers where)" }
+      detail = table.concat(names, ", ") .. " (zone not seen yet: loot one and DEB remembers where)" }
   end
   local crafted = M.byProduct[id] ~= nil
   return { kind = "none", style = "none",
@@ -277,8 +277,13 @@ function M.ChainSteps(id, e)
   return steps
 end
 
--- "Drops from (N kills)" and a short summary for the collapsed line. N counts only the mobs listed (those with
--- a rate, MIN_LOOTS combined kills or more); with none listed yet the title is plain "Drops from".
+-- Describe each observation sample on the material page.
+local function sourceLabel(row)
+  if row.community then return ("community, %d looted"):format(row.loots) end
+  if row.loots < ns.Drops.MIN_LOOTS then return ("DEB, small sample %d/%d"):format(row.seen, row.loots) end
+  return "DEB, " .. ns.Drops.Label(row.loots)
+end
+
 function M.DropsSummary(id)
   local Dr = ns.Drops
   if not (Dr and id) then return "Drops from", "", {} end
@@ -288,17 +293,13 @@ function M.DropsSummary(id)
     local bits = {}
     for i = 1, math.min(2, #s.rows) do
       local e = s.rows[i]
-      bits[#bits + 1] = ("%s %d%% (%s)"):format(Dr.MobName(e.cid), Dr.Percent({ seen = e.seen, loots = e.loots }), Dr.Label(e.loots))
+      bits[#bits + 1] = ("%s %d%% (%s)"):format(Dr.MobName(e.cid), Dr.Percent(e), sourceLabel(e))
     end
     summary = table.concat(bits, ",  ") .. (#s.rows > 2 and ("  +" .. (#s.rows - 2) .. " more") or "")
-  elseif s.learning > 0 then
-    summary = ("Seen from %d mob%s; a rate shows after %d kills of one."):format(s.learning, s.learning == 1 and "" or "s", Dr.MIN_LOOTS)
   else
     summary = "Not seen yet: learns from corpses you loot."
   end
-  local shown = 0
-  for _, e in ipairs(s.rows) do shown = shown + e.loots end
-  return shown > 0 and ("Drops from (%d kills)"):format(shown) or "Drops from", summary, s.rows
+  return #s.rows > 0 and ("Drops from (%d %s)"):format(#s.rows, #s.rows == 1 and "mob" or "mobs") or "Drops from", summary, s.rows
 end
 
 -- Search popup rows: { id, name, right } for items with a word starting with text.
@@ -431,16 +432,20 @@ local function refreshDrops()
   if p:IsShown() then
     local Dr = ns.Drops
     p.title:SetText(title)
-    -- Every mob that fits; if there are more, the last line says how many (no scrollbar in the overlay).
     local fit = #p.lines
-    local shown = #rows > fit and fit - 1 or #rows
+    if p.material ~= state.id then p.offset = 0; p.material = state.id end
+    p.offset = math.max(0, math.min(p.offset or 0, #rows - fit))
+    if #rows > fit then p.title:SetText(title .. "   Scroll for more") end
     for i = 1, fit do
-      local e = rows[i]
-      if i <= shown then
-        p.lines[i]:SetText(("%s:  |cffffffff%d%%|r  |cffaaaaaa(%s)|r"):format(Dr.MobName(e.cid), Dr.Percent({ seen = e.seen, loots = e.loots }), Dr.Label(e.loots)))
+      local e = rows[i + p.offset]
+      if e then
+        local detail = sourceLabel(e)
+        if e.community and e.debLoots then
+          detail = detail .. ("   DEB %d/%d"):format(e.debSeen, e.debLoots)
+        end
+        if e.personalLoots > 0 then detail = detail .. ("   Yours %d/%d"):format(e.personalSeen, e.personalLoots) end
+        p.lines[i]:SetText(("%s:  %d%%   %s"):format(Dr.MobName(e.cid), Dr.Percent(e), detail))
         p.lines[i]:Show()
-      elseif i == shown + 1 and #rows > fit then
-        p.lines[i]:SetText(("|cffaaaaaa+%d more mobs|r"):format(#rows - shown)); p.lines[i]:Show()
       else p.lines[i]:Hide() end
     end
     p.empty:SetShown(#rows == 0)
@@ -1072,6 +1077,11 @@ local function buildMaterials(mp)
   local hr = panel:CreateTexture(nil, "ARTWORK")
   hr:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.35); hr:SetHeight(1)
   hr:SetPoint("TOPLEFT", 6, -LAYOUT.dropsHeadH); hr:SetPoint("TOPRIGHT", -6, -LAYOUT.dropsHeadH)
+  panel:EnableMouseWheel(true)
+  panel:SetScript("OnMouseWheel", function(_, delta)
+    panel.offset = (panel.offset or 0) - delta * 3
+    refreshDrops()
+  end)
   panel.lines = {}
   for i = 1, M.DropsLines() do panel.lines[i] = fontString(panel, "GameFontHighlight", 12, -(LAYOUT.dropsHeadH + 8) - (i - 1) * 20) end
   panel.empty = fontString(panel, "GameFontDisable", 12, -(LAYOUT.dropsHeadH + 8))
