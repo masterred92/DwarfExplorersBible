@@ -2,7 +2,7 @@
 ## Title: Dwarf Explorer's Bible
 ## Notes: Pick a material and see everything it crafts into, with auction prices, profit and crafting chains.
 ## Author: Kenny
-## Version: 1.5.1
+## Version: 1.6.0
 ## SavedVariables: KennyDwarfExplorersBibleDB
 ## OptionalDeps: DropTables_Data, PriceLog, Auctionator, TradeSkillMaster, Auc-Advanced, LibDataBroker-1.1
 ## X-License: MIT
@@ -15,6 +15,7 @@ Compat.lua
 Core.lua
 Cache.lua
 Data.lua
+RecipeSources.lua
 Zones.lua
 BaselinePrices.lua
 Prices.lua
@@ -23,6 +24,8 @@ Inventory.lua
 Alts.lua
 Vendors.lua
 Where.lua
+Learn.lua
+Fishing.lua
 Planner.lua
 Shopping.lua
 Seeds.lua

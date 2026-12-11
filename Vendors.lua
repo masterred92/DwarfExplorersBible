@@ -33,8 +33,8 @@ local function prune()
   end
 end
 
--- Crafting goods only: items a bundled or learned recipe uses (reagents), or a camp action uses.
-function V.IsCraftingGood(id) return RM.byReagent[id] ~= nil or RM.byCamp[id] ~= nil end
+-- Crafting goods only: items a bundled or learned recipe uses (reagents), a camp action uses, or recipe items.
+function V.IsCraftingGood(id) return RM.byReagent[id] ~= nil or RM.byCamp[id] ~= nil or (ns.Learn ~= nil and ns.Learn.IsRecipeItem(id)) end
 
 function V.Key(npc, zone, subzone) return tostring(npc) .. "|" .. tostring(zone) .. "|" .. tostring(subzone or "") end
 

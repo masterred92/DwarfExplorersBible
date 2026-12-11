@@ -1,3 +1,10 @@
+## 1.6.0
+
+- Recipe items now say what they teach, at what skill, and where to learn it ("Learn from:"): merchants, mob drops and containers seen in Forever, "Learned with the profession", or "Source not confirmed yet" with the WoW Classic source as a hint (nexus-devs/wow-classic-items, MIT). Recipe rows show the same in their tooltip. 1,589 recipe items from client build 1.60.1.71346, including two Forever-only ones known only from hotfixes.
+- Recipe items from corpses, merchants and opened containers are now remembered and shared like crafting materials.
+- Passive fishing log: catches per pool (or open water) and zone, with catch rates on fish tooltips after 20 catches, shared through the sightings channel. No casting or automation.
+- When Forever Fishing is installed, fish you've caught get an "Open in Forever Fishing" button and tooltip line that run its `/fish` command.
+
 ## 1.5.1
 
 - Recipe data rebuilt from client build 1.60.1.71346 (the Dec 9 raid launch) plus its server hotfixes: reagent counts updated on 181 recipes, including Stealthman 52 and Enriched Thorium Breastplate; the Onyxia crafts and the Malleable Essence of Nature raid recipes are confirmed current.

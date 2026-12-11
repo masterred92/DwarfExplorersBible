@@ -636,7 +636,13 @@ local function addLines(tooltip, itemID, expanded)
   end
   if (uses or camp) and settings.altClick then tooltip:AddLine("  Alt-click: what can I make?", 0.5, 0.5, 0.5) end
 end
-M.AddTooltipLines = addLines
+-- Then, for any item: where a recipe item is learned from (Learn.lua) and where a fish was caught (Fishing.lua).
+local function addAllLines(tooltip, itemID, expanded)
+  addLines(tooltip, itemID, expanded)
+  if ns.Learn then ns.Learn.AddTooltip(tooltip, itemID) end
+  if ns.Fishing then ns.Fishing.AddTooltip(tooltip, itemID) end
+end
+M.AddTooltipLines = addAllLines
 
 local tipDone, tipHooked = setmetatable({}, { __mode = "k" }), {}
 local function OnItemTooltip(tooltip, data)
@@ -655,7 +661,7 @@ local function OnItemTooltip(tooltip, data)
         tooltip:HookScript("OnTooltipCleared", function(t) tipDone[t] = nil end)
       end
     end
-    done[itemID] = true Core.SafeCall("tooltip", addLines, tooltip, itemID) end
+    done[itemID] = true Core.SafeCall("tooltip", addAllLines, tooltip, itemID) end
 end
 
 -- Events ---------------------------------------------------------------------------------

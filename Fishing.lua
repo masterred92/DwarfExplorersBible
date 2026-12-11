@@ -1,0 +1,250 @@
+-- Fishing.lua: a passive catch log. When a loot window comes from fishing (IsFishingLoot), it counts one catch and
+-- every item in it, by zone and spot: the fishing pool the loot came from (GetLootSourceInfo names the pool's game
+-- object; its name is learned from the pool's own tooltip when you point at it) or "Open water" (the loot comes from
+-- your Fishing Bobber, or the client names no source). Read-only: it never casts, equips, loots or clicks anything.
+-- Shared counts from other Bible users (ShareData.lua) are kept apart and added in for display.
+-- Forever Fishing (by Hamish336, All Rights Reserved): when that addon is loaded, DEB offers to open it with its
+-- documented /fish command. DEB never reads or calls anything else of it.
+local _, ns = ...
+local C, Core, RM = ns.Compat, ns.Core, ns.RM
+local F = {}
+ns.Fishing = F
+
+F.BOBBER = 35591        -- Fishing Bobber game object: loot from it is open water
+F.OPEN_WATER = "Open water"
+F.POOL = "Fishing pool"  -- a pool whose name DEB hasn't learned yet
+F.MIN_CATCHES = 20      -- a catch rate is shown after this many catches at a spot (like mob drops)
+F.MAX_SPOTS = 80
+F.MAX_ITEMS = 30
+F.MAX_NAMES = 200
+F.REPEAT = 1.0          -- seconds: the same loot source again this soon is the same window, not a new catch
+F.FF_ADDON = "ForeverFishing"
+F.FF_COMMAND = "/fish"
+
+local db, last
+
+function F.Attach(d)
+  db = d
+  db.fishing = type(db.fishing) == "table" and db.fishing or {}
+  db.fishing.spots = type(db.fishing.spots) == "table" and db.fishing.spots or {}
+  db.fishing.objNames = type(db.fishing.objNames) == "table" and db.fishing.objNames or {}
+end
+
+local function str(v)
+  v = C.Safe(v)
+  if type(v) == "string" and v ~= "" then return v end
+  return nil
+end
+
+-- Game object entry ID from a GUID ("GameObject-0-<server>-<instance>-<zone>-<entry>-<spawn>"), else nil.
+function F.ObjectID(guid)
+  guid = str(guid)
+  local entry = guid and guid:match("^GameObject%-%d+%-%d+%-%d+%-%d+%-(%d+)%-%x+$")
+  return tonumber(entry)
+end
+
+-- Pool names, learned from object tooltips (TooltipDataProcessor, Object type).
+function F.LearnObjectName(guid, name)
+  local id, nm = F.ObjectID(guid), str(name)
+  if not (db and id and nm) or id == F.BOBBER then return end
+  local names = db.fishing.objNames
+  if not names[id] then
+    local n = 0
+    for _ in pairs(names) do n = n + 1 end
+    if n >= F.MAX_NAMES then return end
+  end
+  names[id] = nm
+end
+
+-- The spot the open window came from: pool name, F.POOL, or F.OPEN_WATER. Returns spot, source GUID; nil when hidden.
+function F.Spot()
+  local guid
+  if GetLootSourceInfo then
+    local n = GetNumLootItems and C.SafeNumber(GetNumLootItems()) or 0
+    for slot = 1, n do
+      local g = GetLootSourceInfo(slot)
+      if C.IsSecret(g) then return nil end
+      g = str(g)
+      if g then guid = g break end
+    end
+  end
+  local id = F.ObjectID(guid)
+  if not id or id == F.BOBBER then return F.OPEN_WATER, guid end
+  return db.fishing.objNames[id] or F.POOL, guid
+end
+
+-- Items in the open window: { [itemID] = true }, or nil when the client hides any of it.
+function F.ReadItems()
+  if not (GetNumLootItems and GetLootSlotLink) then return nil end
+  local n = GetNumLootItems()
+  if C.IsSecret(n) then return nil end
+  local out = {}
+  for slot = 1, C.SafeNumber(n) or 0 do
+    local link = GetLootSlotLink(slot)
+    if C.IsSecret(link) then return nil end
+    local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+    if id then out[id] = true end
+  end
+  return out
+end
+
+local function spotCount()
+  local n = 0
+  for _ in pairs(db.fishing.spots) do n = n + 1 end
+  return n
+end
+
+-- Count one catch at zone/spot with its items. Bounded: MAX_SPOTS spots (the least fished goes), MAX_ITEMS items each.
+function F.Record(zone, spot, items)
+  if not (db and type(zone) == "string" and zone ~= "" and type(spot) == "string" and type(items) == "table") then return false end
+  local key = zone .. "|" .. spot
+  local s = db.fishing.spots[key]
+  if not s then
+    if spotCount() >= F.MAX_SPOTS then
+      local low, lowN
+      for k, v in pairs(db.fishing.spots) do if not lowN or (v.n or 0) < lowN then low, lowN = k, v.n or 0 end end
+      db.fishing.spots[low] = nil
+    end
+    s = { zone = zone, spot = spot, n = 0, items = {} }
+    db.fishing.spots[key] = s
+  end
+  s.n = s.n + 1
+  local held = 0
+  for _ in pairs(s.items) do held = held + 1 end
+  for id in pairs(items) do
+    if s.items[id] then s.items[id] = s.items[id] + 1
+    elseif held < F.MAX_ITEMS then s.items[id] = 1; held = held + 1 end
+  end
+  if ns.Cache then ns.Cache.Bump() end
+  return true
+end
+
+-- Called by Drops.lua for a fishing loot window.
+function F.OnLoot()
+  if not db then return false end
+  local spot, guid = F.Spot()
+  if not spot then return false end
+  local items = F.ReadItems()
+  if not items or next(items) == nil then return false end
+  local now = C.Clock() or 0
+  if guid and last and last.guid == guid and now - last.at < F.REPEAT then return false end
+  last = { guid = guid, at = now }
+  local ok = F.Record(C.GetZone() or "?", spot, items)
+  if ok and ns.ShareData then ns.ShareData.OnPersonalChange() end
+  return ok
+end
+
+-- Your spots, for sharing: { { zone, spot, n, items } }.
+function F.Own()
+  local out = {}
+  for _, s in pairs(db and db.fishing.spots or {}) do out[#out + 1] = s end
+  table.sort(out, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.zone .. a.spot < b.zone .. b.spot end)
+  return out
+end
+
+-- Your spots plus shared ones, summed: { ["zone|spot"] = { zone, spot, n, items } }.
+function F.All()
+  local function build()
+    local out = {}
+    local function add(s)
+      local key = s.zone .. "|" .. s.spot
+      local e = out[key]
+      if not e then e = { zone = s.zone, spot = s.spot, n = 0, items = {} }; out[key] = e end
+      e.n = e.n + s.n
+      for id, k in pairs(s.items or {}) do e.items[id] = (e.items[id] or 0) + k end
+    end
+    for _, s in pairs(db and db.fishing.spots or {}) do add(s) end
+    for _, sh in pairs(db and db.sightShares or {}) do for _, s in ipairs(sh.fish or {}) do add(s) end end
+    return out
+  end
+  return ns.Cache and ns.Cache.Get("fishing.all", build) or build()
+end
+
+-- Where itemID was caught, most likely first: { { zone, spot, catches, seen, pct (nil under MIN_CATCHES) } }.
+function F.CatchesOf(itemID)
+  local out = {}
+  for _, s in pairs(F.All()) do
+    local seen = s.items[itemID]
+    if seen and seen > 0 then
+      out[#out + 1] = { zone = s.zone, spot = s.spot, catches = s.n, seen = seen,
+        pct = s.n >= F.MIN_CATCHES and math.floor(seen * 100 / s.n + 0.5) or nil }
+    end
+  end
+  table.sort(out, function(a, b)
+    if (a.pct ~= nil) ~= (b.pct ~= nil) then return a.pct ~= nil end
+    if a.seen * b.catches ~= b.seen * a.catches then return a.seen * b.catches > b.seen * a.catches end
+    return a.zone .. a.spot < b.zone .. b.spot
+  end)
+  return out
+end
+
+function F.IsFish(itemID) return #F.CatchesOf(itemID) > 0 end
+
+-- "Oily Blackmouth School, Westfall: 45% of 40 catches" / "Open water, Elwynn Forest: 2 in 7 catches (learning)"
+function F.Text(row)
+  local where = row.spot .. ", " .. row.zone
+  if row.pct then return ("%s: %d%% of %d catches"):format(where, row.pct, row.catches) end
+  return ("%s: %d in %d catches (learning)"):format(where, row.seen, row.catches)
+end
+
+-- Forever Fishing --------------------------------------------------------------------------
+function F.FFLoaded()
+  if not (C_AddOns and C_AddOns.IsAddOnLoaded) then return false end
+  local ok, v = pcall(C_AddOns.IsAddOnLoaded, F.FF_ADDON)
+  return ok and C.Safe(v) == true
+end
+
+-- The SlashCmdList handler registered for /fish, or nil.
+function F.FFHandler()
+  if type(SlashCmdList) ~= "table" then return nil end
+  for key, fn in pairs(SlashCmdList) do
+    if type(key) == "string" and type(fn) == "function" then
+      for i = 1, 9 do
+        local s = _G["SLASH_" .. key .. i]
+        if type(s) ~= "string" then break end
+        if s:lower() == F.FF_COMMAND then return fn end
+      end
+    end
+  end
+  return nil
+end
+
+-- Show the Forever Fishing link for this item? (Forever Fishing loaded, its /fish exists, and it's a fish.)
+function F.ShowLink(itemID)
+  return itemID ~= nil and F.FFLoaded() and F.FFHandler() ~= nil and F.IsFish(itemID)
+end
+
+-- Runs Forever Fishing's /fish. Returns true when it ran.
+function F.OpenFF()
+  if not F.FFLoaded() then return false end
+  local fn = F.FFHandler()
+  if not fn then return false end
+  local ok = pcall(fn, "")
+  return ok
+end
+
+-- Item tooltip: catch rates, and the Forever Fishing line when it's installed.
+function F.AddTooltip(tooltip, itemID)
+  local rows = F.CatchesOf(itemID)
+  if #rows == 0 then return false end
+  tooltip:AddLine("Fishing (Dwarf Explorer's Bible):", 0.4, 0.8, 1)
+  for i = 1, math.min(4, #rows) do tooltip:AddLine("  " .. F.Text(rows[i]), 0.85, 0.85, 0.85, true) end
+  if #rows > 4 then tooltip:AddLine(("  +%d more"):format(#rows - 4), 0.6, 0.6, 0.6) end
+  if F.ShowLink(itemID) then tooltip:AddLine("Open in Forever Fishing: " .. F.FF_COMMAND .. " (or the Fishing button in DEB)", 0.5, 0.5, 0.5, true) end
+  return true
+end
+
+local function OnObjectTooltip(tooltip, data)
+  if tooltip ~= GameTooltip or type(data) ~= "table" or C.IsSecret(data.guid) then return end
+  local line = type(data.lines) == "table" and data.lines[1]
+  F.LearnObjectName(data.guid, line and line.leftText)
+end
+
+local f = CreateFrame("Frame")
+f:RegisterEvent("PLAYER_LOGIN")
+f:SetScript("OnEvent", function()
+  if TooltipDataProcessor and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Object then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Object, function(t, d) Core.SafeCall("object tooltip", OnObjectTooltip, t, d) end)
+  end
+end)
+RM.AddModule(F)

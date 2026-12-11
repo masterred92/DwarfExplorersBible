@@ -1,4 +1,4 @@
--- Drops.lua: learns which trade goods each mob drops, from corpses you loot yourself. It only reads the loot window
+-- Drops.lua: learns which trade goods (and recipe items) each mob drops, from corpses you loot yourself. It only reads the loot window
 -- you opened (GetNumLootItems / GetLootSlotType / GetLootSlotInfo / GetLootSlotLink / GetLootSourceInfo); it never
 -- loots, targets or clicks anything. Every client value goes through the secret guards in Compat.lua: if the mob's
 -- GUID or any item in the window is hidden, the whole window is skipped, so a rate is never built from a partial look;
@@ -137,8 +137,9 @@ function L.ReadWindow()
       if kind == SLOT_ITEM and not id then return nil, "hidden item" end
       if id then
         local classID = C.GetItemClass(id)
-        if not classID and not M.byReagent[id] then return nil, "hidden item" end
-        if classID == TRADE_GOODS or M.byReagent[id] then
+        local recipe = ns.Learn and ns.Learn.IsRecipeItem(id)
+        if not classID and not M.byReagent[id] and not recipe then return nil, "hidden item" end
+        if classID == TRADE_GOODS or M.byReagent[id] or recipe then
           for _, g in ipairs(srcs) do corpses[g][id] = true end
         end
       end
@@ -233,6 +234,7 @@ function L.OnLootOpened(isFromItem)
     if C.IsSecret(fishing) then return 0, "fishing" end
     if fishing then
       if ns.Where then ns.Where.OnGatherLoot("fish") end
+      if ns.Fishing then ns.Fishing.OnLoot() end
       return 0, "fishing"
     end
   end
@@ -251,7 +253,8 @@ function L.OnLootOpened(isFromItem)
     -- window is a chest or node and the target's own loot is still to come.
     if not fromTarget or recent == "skin" then retire(corpses) end
     local gk = ns.Zones and ns.Zones.gatherSpells[lastCast.spell or -1]
-    if gk and ns.Where then ns.Where.OnGatherLoot(gk) end
+    if gk and ns.Where then ns.Where.OnGatherLoot(gk)
+    elseif recent == "open" and ns.Where then ns.Where.OnGatherLoot("open") end   -- recipe items found in containers
     return 0, "gathering"
   end
   learnTargetName(corpses)

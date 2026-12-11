@@ -525,6 +525,7 @@ function M.Refresh()
   local badge = win.priceFrom:GetText() or ""
   win.badgeBg:SetShown(badge ~= "")
   win.shopBtn:SetShown(id ~= nil and ns.Shopping ~= nil)
+  win.ffBtn:SetShown(ns.Fishing ~= nil and ns.Fishing.ShowLink(id) == true)
   if canLayout() then
     local bw = badge ~= "" and 236 or 0
     win.counts:SetWidth(math.max(180, LAYOUT.width - 68 - 16 - math.min(bw, 238) - 12))
@@ -571,6 +572,7 @@ local function rowTooltip(row)
   if M.IsHidden(e.r.product) then GameTooltip:AddLine("Not released yet: Blizzard keeps this item out of the game files until then.", 1, 0.6, 0.2, true) end
   local tools = M.Tools(e.r)
   if tools then GameTooltip:AddLine("Needs: " .. table.concat(tools, ", "), 0.7, 0.7, 0.7, true) end
+  if ns.Learn then ns.Learn.AddRecipeLines(GameTooltip, e.r) end
   for _, g in ipairs(e.r.reagents) do
     local p, label = M.ReagentPrice(g.id)
     GameTooltip:AddDoubleLine(g.n .. "x " .. M.Name(g.id), p and (C.Money(p * g.n) .. " (" .. label .. ")") or "no price", 1, 1, 1, 0.9, 0.9, 0.9)
@@ -864,6 +866,13 @@ local function buildMaterials(mp)
   sources:SetSize(84, 22); sources:SetPoint("TOPRIGHT", -14, -LAYOUT.navTop); sources:SetText("Sources")
   sources:SetScript("OnClick", function() SlashCmdList.KENNYDWARFEXPLORERSBIBLE("sources") end)
   tip(sources, { "Price sources", "Shows the current provider order in chat. Prices are estimates, not completed sales." })
+  -- Shown only for a fish when Forever Fishing is installed: runs its /fish command.
+  local ff = CreateFrame("Button", nil, mp, "UIPanelButtonTemplate")
+  ff:SetSize(70, 22); ff:SetPoint("RIGHT", sources, "LEFT", -6, 0); ff:SetText("Fishing")
+  ff:SetScript("OnClick", function() if ns.Fishing then ns.Fishing.OpenFF() end end)
+  tip(ff, { "Open in Forever Fishing", "Runs Forever Fishing's /fish command." })
+  ff:Hide()
+  win.ffBtn = ff
   rule(mp, -LAYOUT.navRule)
 
   -- Header: icon, name, counts (with bags/bank); price, its source badge and "+ Shop" on the right.

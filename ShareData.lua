@@ -1,6 +1,7 @@
 -- ShareData.lua: shares what you've seen with other Dwarf Explorer's Bible users in your party, raid or guild:
 -- merchants you opened (who, zone, subzone, crafting goods with price and limited stock), gathering sightings
--- (item, herb/mine/skin/fish, zone, count) and the zones you killed counted mobs in. A separate addon prefix
+-- (item, herb/mine/skin/fish/open, zone, count), the zones you killed counted mobs in, and your fishing catches
+-- (zone, spot, catches, items; 1.6.0 "F" records, which older clients skip). A separate addon prefix
 -- (DEBDATA), so 1.2.1 clients never see it and their DEBDROPS sync is unchanged. It uses DropShare's send queue
 -- and rules: out of combat and chat lockdown only, PARTY/RAID/GUILD/INSTANCE_CHAT only, chunks of 240 bytes or
 -- less, throttled, and a source id stays bound to the player who first sent it (cross-realm names normalized).
@@ -22,7 +23,9 @@ SD.MAX_TEXT = 60
 SD.MAX_PRICE = 2000000000
 SD.MAX_COUNT = 1000000
 SD.MAX_ID = 99999999
-SD.GATHER_KINDS = { herb = true, mine = true, skin = true, fish = true }
+SD.MAX_FISH = 60
+SD.MAX_FISH_ITEMS = 20
+SD.GATHER_KINDS = { herb = true, mine = true, skin = true, fish = true, open = true }
 
 local db
 local pending, lastSentHash, lastAnnounceAt = false, nil, 0
@@ -74,9 +77,9 @@ end
 
 -- Snapshot --------------------------------------------------------------------------------
 -- { vendors = { { npc, zone, subzone, t, items = { [id] = { p, limited } } } }, gather = { { id, k, zone, n } },
---   mobs = { [cid] = { [zone] = kills } } }
+--   mobs = { [cid] = { [zone] = kills } }, fish = { { zone, spot, n, items = { [id] = seen } } } }
 function SD.PersonalSnapshot()
-  local snap = { vendors = {}, gather = {}, mobs = {} }
+  local snap = { vendors = {}, gather = {}, mobs = {}, fish = {} }
   local V = ns.Vendors
   local list = V and V.List() or {}
   for i = 1, math.min(#list, SD.MAX_VENDORS) do
@@ -102,17 +105,28 @@ function SD.PersonalSnapshot()
     for z, k in pairs(db.mobZones[cid]) do snap.mobs[cid][z] = k end
     nm = nm + 1
   end
+  local F = ns.Fishing
+  for _, s in ipairs(F and F.Own() or {}) do
+    if #snap.fish >= SD.MAX_FISH then break end
+    local items, n = {}, 0
+    for _, id in ipairs(sortedKeys(s.items)) do
+      if n >= SD.MAX_FISH_ITEMS then break end
+      items[id] = s.items[id]; n = n + 1
+    end
+    snap.fish[#snap.fish + 1] = { zone = s.zone, spot = s.spot, n = s.n, items = items }
+  end
   return snap
 end
 
 function SD.IsEmpty(snap)
-  return #snap.vendors == 0 and #snap.gather == 0 and next(snap.mobs) == nil
+  return #snap.vendors == 0 and #snap.gather == 0 and next(snap.mobs) == nil and #(snap.fish or {}) == 0
 end
 
 -- Wire format: DEB2:<sourceId>:<hash>:<records>, records split by "/":
 --   V,<npc>,<zone>,<subzone>,<id>:<copper>:<1 limited|0>,...
---   G,<id>,<herb|mine|skin|fish>,<zone>,<count>
+--   G,<id>,<herb|mine|skin|fish|open>,<zone>,<count>
 --   M,<creatureID>,<zone>:<kills>,...
+--   F,<zone>,<spot>,<catches>,<id>:<seen>,...
 function SD.RecordsOf(snap)
   local parts = {}
   for _, v in ipairs(snap.vendors or {}) do
@@ -131,11 +145,16 @@ function SD.RecordsOf(snap)
     for _, z in ipairs(sortedKeys(snap.mobs[cid])) do bits[#bits + 1] = esc(z) .. ":" .. tostring(snap.mobs[cid][z]) end
     parts[#parts + 1] = table.concat(bits, ",")
   end
+  for _, s in ipairs(snap.fish or {}) do
+    local bits = { "F", esc(s.zone), esc(s.spot), tostring(s.n) }
+    for _, id in ipairs(sortedKeys(s.items)) do bits[#bits + 1] = ("%d:%d"):format(id, s.items[id]) end
+    parts[#parts + 1] = table.concat(bits, ",")
+  end
   return table.concat(parts, "/")
 end
 
 function SD.Encode(sourceId, snap)
-  local rec = SD.RecordsOf(snap or { vendors = {}, gather = {}, mobs = {} })
+  local rec = SD.RecordsOf(snap or { vendors = {}, gather = {}, mobs = {}, fish = {} })
   sourceId = tostring(sourceId or "")
   return "DEB2:" .. sourceId .. ":" .. DS.Hash(sourceId .. ":" .. rec) .. ":" .. rec
 end
@@ -155,11 +174,11 @@ function SD.Decode(text)
   if not sid or #sid < 6 or #sid > 32 or #hash ~= 8 then return nil, nil, nil, "malformed" end
   hash = hash:lower()
   if DS.Hash(sid .. ":" .. rec) ~= hash then return nil, nil, nil, "bad checksum" end
-  local snap = { vendors = {}, gather = {}, mobs = {} }
-  local seenV, nMobs, parts = {}, 0, 0
+  local snap = { vendors = {}, gather = {}, mobs = {}, fish = {} }
+  local seenV, seenF, nMobs, parts = {}, {}, 0, 0
   for part in rec:gmatch("[^/]+") do
     parts = parts + 1
-    if parts > SD.MAX_VENDORS + SD.MAX_GATHER + SD.MAX_MOBS then break end
+    if parts > SD.MAX_VENDORS + SD.MAX_GATHER + SD.MAX_MOBS + SD.MAX_FISH then break end
     local f = fields(part)
     if f[1] == "V" and #snap.vendors < SD.MAX_VENDORS then
       local npc, zone, sub = SD.Clean(unesc(f[2])), SD.Clean(unesc(f[3])), SD.Clean(unesc(f[4]))
@@ -188,6 +207,19 @@ function SD.Decode(text)
         end
         if n > 0 then snap.mobs[cid] = zones; nMobs = nMobs + 1 end
       end
+    elseif f[1] == "F" and #snap.fish < SD.MAX_FISH then
+      local zone, spot, n = SD.Clean(unesc(f[2])), SD.Clean(unesc(f[3])), int(f[4], 1, SD.MAX_COUNT)
+      local key = zone .. "|" .. spot
+      if zone ~= "" and spot ~= "" and n and not seenF[key] then
+        seenF[key] = true
+        local items, k = {}, 0
+        for i = 5, #f do
+          local a, b = f[i]:match("^(%d+):(%d+)$")
+          local id, seen = int(a, 1, SD.MAX_ID), int(b, 1, n)
+          if id and seen and k < SD.MAX_FISH_ITEMS and not items[id] then items[id] = seen; k = k + 1 end
+        end
+        if k > 0 then snap.fish[#snap.fish + 1] = { zone = zone, spot = spot, n = n, items = items } end
+      end
     end
   end
   return snap, sid, hash, nil
@@ -215,7 +247,7 @@ function SD.Apply(sid, snap, hash, sender)
   local now = C.Now()
   for _, v in ipairs(snap.vendors) do v.t = now end
   db.sightShares[sid] = { hash = hash, sender = (existing and existing.sender) or norm, at = now,
-    vendors = snap.vendors, gather = snap.gather, mobs = snap.mobs }
+    vendors = snap.vendors, gather = snap.gather, mobs = snap.mobs, fish = snap.fish }
   if ns.Cache then ns.Cache.Bump() end
   return true, existing and "replaced" or "added"
 end
