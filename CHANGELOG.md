@@ -1,3 +1,7 @@
+## 1.8.0
+
+- Gathering routes for herbs and ore: the tooltip of a gathered herb or ore, the Materials callout hover and `/deb gather` show the skill each node asks for, what colour it is at your skill (orange, yellow, green, grey; read live from your Herbalism and Mining), and the zones it grows in, nearest first. Zones you or your party found it in come first, then a "Classic hint" from WoW Classic data. Skill levels: Wuild/GatherLite (MIT); zone lists: Classic WoW Wiki (CC BY-SA); both credited in README and LICENSE-GATHER-NODES. No coordinates or map drawing; skinning has no node data and is left out.
+
 ## 1.7.0
 
 - New Treasure tab (`/deb treasure`): world chests, crates and barrels you open, and lockboxes, junkboxes, trunks, crates and clams you open from your bags, with zone, subzone and what was inside. Containers are listed by zone, your zone first.

@@ -6,6 +6,7 @@
   centres from UiMap / UiMapAssignment; gathering spell ids from Data.lua's lootCasts and SpellName).
 - `gen_baseline_prices.py <snapshot.json> [--out BaselinePrices.lua]` - writes the bundled Forever auction baseline
   (itemID -> copper, with market and capture time) from a snapshot such as `forever-prices-2026-11-27.json`.
+- `gen_gather_nodes.py <ItemSparse.csv> Zones.lua --nodes nodes.lua --herbs Herbalism.md --ores Mining.md` - writes GatherNodes.lua (GatherLite MIT skills, Classic wiki CC BY-SA zones; see LICENSE-GATHER-NODES).
 - `verify_api.py <wow-ui-source checkout> *.lua` - checks every API, event, template and font object we use exists in
   Blizzard's Forever UI source (run by `tests/run.sh <path>`). `host_api.py` lists client globals that aren't in it.
 

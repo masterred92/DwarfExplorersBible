@@ -643,6 +643,7 @@ local function addAllLines(tooltip, itemID, expanded)
   if ns.Learn then ns.Learn.AddTooltip(tooltip, itemID) end
   if ns.Fishing then ns.Fishing.AddTooltip(tooltip, itemID) end
   if ns.Treasure then ns.Treasure.AddTooltip(tooltip, itemID) end
+  if ns.Gather then ns.Gather.AddTooltip(tooltip, itemID, expanded == nil and shiftDown() or expanded) end
 end
 M.AddTooltipLines = addAllLines
 
@@ -806,6 +807,7 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
   local Nav = ns.Nav
   if lc == "" then if M.Toggle then M.Toggle() end
   elseif Nav and Nav.SLASH[lc] then Nav.Slash(lc, arg)
+  elseif lc == "gather" then ns.Gather.Print(Core.Print)
   elseif lc == "sources" then
     Core.Print("price order: " .. table.concat(P.Order(settings.sources), " > ") .. ". Installed: " .. table.concat(P.Installed(), ", "))
   elseif lc == "prefer" and P.byId[arg:lower()] then
@@ -860,7 +862,7 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
       "shared drop sources: " .. M.CountKeys(db.dropShares), "order " .. settings.sources,
       "characters " .. M.CountKeys(db.alts), "vendors " .. M.CountKeys(db.vendors.list), "shopping " .. M.CountKeys(db.shopping.items) })
   elseif lc == "help" then
-    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | treasure | sources | prefer <id> | order a,b,c | tooltip | altclick | nativeprofit | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
+    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | treasure | gather | sources | prefer <id> | order a,b,c | tooltip | altclick | nativeprofit | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
     Core.Print("source ids: pricelog, auctionator, tsm, auctioneer, scan, baseline (always last)")
   else
     local id = M.ParseItem(msg)

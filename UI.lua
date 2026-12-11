@@ -937,6 +937,7 @@ local function buildMaterials(mp)
         l[#l + 1] = "Nearby: " .. ns.Where.EntryText(e)
       end
     end
+    for _, g in ipairs(ns.Gather and state.id and ns.Gather.Lines(state.id, true) or {}) do l[#l + 1] = g.text end
     if #l == 1 then l[2] = "Kill, gather or open vendors and DEB remembers where things come from." end
     return l
   end)

@@ -1,8 +1,10 @@
 <p align="center"><img src="media/logo.png" alt="Dwarf Explorer's Bible logo" width="200"></p>
 
-# Dwarf Explorer's Bible (WoW: Forever) v1.7.0
+# Dwarf Explorer's Bible (WoW: Forever) v1.8.0
 
-New in 1.7.0: a Treasure tab and "Found in" tooltip lines for the chests, crates, lockboxes and trunks you open.
+New in 1.8.0: gathering routes for herbs and ore: `/deb gather`, node skills and the best zones for your skill, on tooltips.
+
+In 1.7.0: a Treasure tab and "Found in" tooltip lines for the chests, crates, lockboxes and trunks you open.
 
 In 1.6.0: where each recipe is learned ("Learn from:"), a passive fishing log with catch rates, and an "Open in Forever Fishing" link when that addon is installed.
 
@@ -117,6 +119,7 @@ Put the `DwarfExplorersBible` folder in `World of Warcraft\_forever_\Interface\A
 - Idea from Kenny's mate, who asked for "the Guide from Terraria, but for WoW, with auction prices".
 - Inspired by the Guide NPC in Terraria (Re-Logic) and the tModLoader Recipe Browser mod's way of showing "what can I make from this". No code from either.
 - Recipe data: WoW: Forever 1.60.1.71346 client tables and server hotfixes via [wago.tools](https://wago.tools); vendor-sold flags and the "In Classic" recipe source hints from [nexus-devs/wow-classic-items](https://github.com/nexus-devs/wow-classic-items) (MIT, Copyright (c) 2019 Nakroma; see LICENSE-RECIPE-SOURCES).
+- Gathering routes: node skill levels from [Wuild/GatherLite](https://github.com/Wuild/GatherLite) (MIT, Copyright (c) 2019 Wuild; its scripts/nodes.lua only, no location data) and Classic zone lists from the [Classic WoW Wiki](https://classic-wow-archive.fandom.com/wiki/Herbalism) (CC BY-SA); see LICENSE-GATHER-NODES.
 - Forever Fishing is by Hamish336 (All Rights Reserved). DEB only checks whether it's loaded and runs its documented `/fish` command; none of its code or data is included or read.
 
 ## Licence
