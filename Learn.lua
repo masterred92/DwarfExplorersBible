@@ -98,7 +98,31 @@ function L.Observed(item)
   return out
 end
 
--- Lines for one recipe item: Forever observations first, else "Source not confirmed yet"; then the Classic hint.
+-- The vendor or mob a Classic hint names, without its faction: "Tari'qa (Horde)" -> "tari'qa", or nil.
+local function classicName(item)
+  local v = ns.RecipeSources and ns.RecipeSources[item]
+  if type(v) ~= "string" then return nil end
+  local kind, text = v:match("^(%a+);(.*)$")
+  if kind ~= "vendor" and kind ~= "boss" then return nil end
+  return (text:gsub("%s*%(%a+%)$", "")):lower()
+end
+
+-- Is the vendor or mob the Classic hint names already confirmed in Forever (a merchant you saw, a mob that dropped it)?
+local function classicConfirmed(item)
+  local name = classicName(item)
+  if not name then return false end
+  for _, v in ipairs(ns.Vendors and ns.Vendors.GetVendorsForItem(item) or {}) do
+    if tostring(v.npc):lower() == name then return true end
+  end
+  local Dr = ns.Drops
+  for _, row in ipairs(Dr and Dr.SourcesOf(item).rows or {}) do
+    if (row.seen or 0) > 0 and tostring(Dr.MobName(row.cid)):lower() == name then return true end
+  end
+  return false
+end
+
+-- Lines for one recipe item: Forever observations first, else "Source not confirmed yet"; then the Classic hint,
+-- unless a Forever observation already names the same vendor or mob.
 function L.ItemLines(item)
   local out = L.Observed(item)
   if #out > L.MAX_LINES then
@@ -108,7 +132,7 @@ function L.ItemLines(item)
   end
   if #out == 0 then out[1] = "Source not confirmed yet" end
   local classic = L.ClassicText(item)
-  if classic then out[#out + 1] = classic end
+  if classic and not classicConfirmed(item) then out[#out + 1] = classic end
   return out
 end
 

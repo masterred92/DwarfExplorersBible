@@ -16,7 +16,7 @@ hooksecurefunc = function() end
 local zone = "Westfall"
 GetRealZoneText = function() return zone end
 GetSubZoneText = function() return "" end
-local CLASS = { [2589] = 7, [728] = 9, [6330] = 9, [6291] = 0, [6303] = 0 }
+local CLASS = { [2589] = 7, [728] = 9, [2553] = 9, [6330] = 9, [6291] = 0, [6303] = 0 }
 C_Item = { GetItemInfoInstant = function(id) if CLASS[id] then return id, "", "", "", 134400, CLASS[id], 0 end end }
 
 local ns = M.loadAddon(".", "DwarfExplorersBible")
@@ -73,10 +73,23 @@ M.check(has(seen, "Dropped by NPC 116, Westfall: 1 in 2 looted corpses"), "mob l
 M.check(has(Le.ItemLines(6330), "Found in: Unnamed container, Westfall (1 of 1 opened)"), "container line")
 M.check(not has(Le.ItemLines(6330), "Source not confirmed yet"), "an observation replaces 'Source not confirmed yet'")
 
+-- A Classic hint that names the vendor or mob Forever already confirmed is hidden; a different name stays.
+M.advance(5); window("Creature-0-4372-0-1-116-0000000007", { 2553 }); M.fire("LOOT_OPENED", false, false)
+ns.RecipeSources[2553] = "boss;NPC 116"
+M.check(has(Le.ItemLines(2553), "Dropped by NPC 116") and not has(Le.ItemLines(2553), "In Classic"), "Classic boss hint hidden when that mob is seen dropping it")
+ns.RecipeSources[2553] = "boss;Someone Else (Horde)"
+M.check(has(Le.ItemLines(2553), "In Classic: dropped by Someone Else (Horde)"), "a hint naming a different mob stays")
+ns.RecipeSources[728] = "vendor;Somebody Else (Alliance)"
+M.check(has(Le.ItemLines(728), "In Classic: sold by Somebody Else (Alliance)"), "a hint naming a different vendor stays")
+ns.RecipeSources[728] = "vendor;kendor kabonka (Alliance)"
+M.check(not has(Le.ItemLines(728), "In Classic"), "the match ignores case and the faction")
+ns.RecipeSources[728] = "vendor;Kendor Kabonka (Alliance)"
+
 -- 3. Tooltips: the recipe item, and a recipe row in the Materials list.
 tipLines = {}
 RM.AddTooltipLines(GameTooltip, 728, false)
-M.check(has(tipLines, "Teaches") and has(tipLines, "Learn from:") and has(tipLines, "In Classic: sold by Kendor Kabonka"), "recipe item tooltip: Teaches + Learn from")
+M.check(has(tipLines, "Teaches") and has(tipLines, "Learn from:") and has(tipLines, "Vendor: Kendor Kabonka"), "recipe item tooltip: Teaches + Learn from")
+M.check(not has(tipLines, "In Classic"), "the Classic hint is hidden when a seen merchant is the vendor it names")
 tipLines = {}
 Le.AddRecipeLines(GameTooltip, Le.RecipeOf(7755))
 M.check(tipLines[1] == "Learn from:" and has(tipLines, "Recipe: Bristle Whisker Catfish (Cooking 100)"), "recipe row tooltip lists its recipe item")
@@ -110,6 +123,48 @@ M.check(F.Text(rows[2]) == "Fishing pool, Westfall: 1 in 1 catches (learning)", 
 tipLines = {}
 RM.AddTooltipLines(GameTooltip, 6303, false)
 M.check(has(tipLines, "Fishing (Dwarf Explorer's Bible):") and not has(tipLines, "Forever Fishing"), "fish tooltip; no Forever Fishing line when it isn't installed")
+
+-- 4b. Hovering a pool (a game object): the normal tooltip lists what was logged there.
+tipLines = {}
+F.TooltipCleared(GameTooltip)
+postCalls[4](GameTooltip, { guid = POOL, lines = { { leftText = "Oily Blackmouth School" } } })
+M.check(has(tipLines, "Catches here (Dwarf Explorer's Bible):") and has(tipLines, RM.Name(6291) .. ": 100% of 20 catches")
+  and has(tipLines, RM.Name(6303) .. ": 25% of 20 catches"), "pool hover: top catches as a percentage of the catches")
+postCalls[4](GameTooltip, { guid = POOL, lines = { { leftText = "Oily Blackmouth School" } } })
+local n = 0
+for _, l in ipairs(tipLines) do if l:find("Catches here", 1, true) then n = n + 1 end end
+M.check(n == 1, "the same tooltip build adds the lines once")
+tipLines = {}; F.TooltipCleared(GameTooltip)
+postCalls[4](GameTooltip, { guid = "GameObject-0-4372-0-1-181111-00000000DD", lines = { { leftText = "Floating Wreckage" } } })
+M.check(has(tipLines, "No catches logged yet"), "a pool nobody has fished: No catches logged yet")
+tipLines = {}; F.TooltipCleared(GameTooltip)
+postCalls[4](GameTooltip, { guid = "GameObject-0-4372-0-1-2843-00000000A1", lines = { { leftText = "Battered Chest" } } })
+M.check(#tipLines == 0, "a chest gets no fishing lines")
+db.fishing.spots["Westfall|Greater Sagefish School"] = { zone = "Westfall", spot = "Greater Sagefish School", n = 7, items = { [6303] = 3, [6291] = 1 } }
+ns.Cache.Bump()
+tipLines = {}; F.TooltipCleared(GameTooltip)
+postCalls[4](GameTooltip, { guid = "GameObject-0-4372-0-1-181112-00000000DE", lines = { { leftText = "Greater Sagefish School" } } })
+M.check(has(tipLines, RM.Name(6303) .. ": 3 in 7 catches (learning)"), "a small sample is labelled learning")
+local many = { zone = "Westfall", spot = "Stonescale Eel Swarm", n = 30, items = {} }
+for i = 1, 7 do many.items[7000 + i] = 10 - i end
+db.fishing.spots["Westfall|Stonescale Eel Swarm"] = many; ns.Cache.Bump()
+M.check(#F.PoolLines("Stonescale Eel Swarm") == 1 + F.POOL_TOP + 1 and F.PoolLines("Stonescale Eel Swarm")[#F.PoolLines("Stonescale Eel Swarm")] == "+2 more", "only the top 5 plus a +more line")
+-- The fallback: a shown tooltip with no unit or item whose first line is a pool.
+local fake = M.frameObj("GameTooltip")
+local fakeLines = {}
+rawset(fake, "AddLine", function(_, t) fakeLines[#fakeLines + 1] = t end)
+rawset(fake, "IsShown", function() return true end)
+rawset(fake, "GetUnit", function() return nil end)
+rawset(fake, "GetItem", function() return nil end)
+local realTip = GameTooltip
+GameTooltip = fake
+GameTooltipTextLeft1 = { GetText = function() return "Oily Blackmouth School" end }
+M.check(F.CheckTooltip(fake) and has(fakeLines, "Catches here"), "fallback: an object tooltip the data hook missed gets the lines")
+M.check(not F.CheckTooltip(fake), "and only once")
+rawset(fake, "GetItem", function() return 6291 end)
+fakeLines = {}; M.fire("UPDATE_MOUSEOVER_UNIT")
+M.check(#fakeLines == 0, "a tooltip showing an item is left alone")
+GameTooltip, GameTooltipTextLeft1 = realTip, nil
 
 -- 5. Sharing: F records round-trip through ShareData; shared catches add to yours.
 local text = SD.EncodePersonal()

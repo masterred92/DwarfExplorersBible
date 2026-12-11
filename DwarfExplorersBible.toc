@@ -23,6 +23,7 @@ DwarfExplorersBible.lua
 Inventory.lua
 Alts.lua
 Vendors.lua
+Loot.lua
 Where.lua
 Learn.lua
 Fishing.lua

@@ -89,8 +89,8 @@ end
 
 -- Corpse GUIDs one slot came from. Returns a list, or false when the client hid any of it.
 local function slotSources(slot)
-  if GetLootSourceInfo then
-    local raw = { GetLootSourceInfo(slot) }
+  local raw = ns.Loot.Source(slot)
+  if raw then
     local out = {}
     for i = 1, #raw, 2 do
       local guid = raw[i]
@@ -116,21 +116,21 @@ end
 function L.ReadWindow()
   if not (GetNumLootItems and GetLootSlotInfo and GetLootSlotLink) then return nil, "no loot API" end
   fromTarget = false
-  local n = GetNumLootItems()
+  local n = ns.Loot.Count()
   if C.IsSecret(n) then return nil, "hidden" end
   n = C.SafeNumber(n)
   if not n or n <= 0 then return nil, "empty" end
   local corpses = {}
   for slot = 1, n do
-    local kind = GetLootSlotType and GetLootSlotType(slot)
+    local kind = ns.Loot.Type(slot)
     if C.IsSecret(kind) then return nil, "hidden" end
-    local _, name, quantity = GetLootSlotInfo(slot)
+    local _, name, quantity = ns.Loot.Info(slot)
     if C.IsSecret(name) or C.IsSecret(quantity) then return nil, "hidden" end
     local srcs = slotSources(slot)
     if not srcs then return nil, "hidden source" end
     for _, g in ipairs(srcs) do corpses[g] = corpses[g] or {} end
     if kind == nil or kind == SLOT_ITEM then
-      local link = GetLootSlotLink(slot)
+      local link = ns.Loot.Link(slot)
       if C.IsSecret(link) then return nil, "hidden" end
       link = str(link)
       local id = link and tonumber(link:match("item:(%d+)"))
@@ -153,10 +153,10 @@ end
 -- Opening-type cast (that window is a chest or a node; the target's corpse is still unlooted).
 function L.ReadableCorpses(recent)
   local out = {}
-  local n = GetNumLootItems and C.SafeNumber(GetNumLootItems()) or 0
+  local n = C.SafeNumber(ns.Loot.Count()) or 0
   if GetLootSourceInfo then
     for slot = 1, n do
-      local raw = { GetLootSourceInfo(slot) }
+      local raw = ns.Loot.Source(slot) or {}
       for i = 1, #raw, 2 do
         local guid = str(raw[i])
         if guid and L.CreatureID(guid) then out[guid] = true end
@@ -226,15 +226,15 @@ local function learnTargetName(corpses)
   if name then db.mobNames[cid] = name; invalidateCombined() end
 end
 
-function L.OnLootOpened(isFromItem)
-  if not db then return 0, "not loaded" end
+-- Records one loot window (drops, fishing, treasure, gathering) from the snapshot Loot.lua is holding.
+local function record(isFromItem)
   if C.IsSecret(isFromItem) then return 0, "item" end
   if isFromItem then
     if ns.Treasure then ns.Treasure.OnItemLoot() end   -- a lockbox, trunk or crate from your bags
     return 0, "item"
   end
   if IsFishingLoot then
-    local fishing = IsFishingLoot()
+    local fishing = ns.Loot.Fishing()
     if C.IsSecret(fishing) then return 0, "fishing" end
     if fishing then
       if ns.Where then ns.Where.OnGatherLoot("fish") end
@@ -265,6 +265,16 @@ function L.OnLootOpened(isFromItem)
   local n = L.Record(corpses)
   if n > 0 and ns.DropShare and ns.DropShare.OnPersonalChange then ns.DropShare.OnPersonalChange() end
   return n
+end
+
+-- LOOT_OPENED: records the window LOOT_READY snapshotted (or the live one when there was no snapshot), once per session.
+function L.OnLootOpened(isFromItem)
+  if not db then return 0, "not loaded" end
+  if not ns.Loot.Begin() then return 0, "already recorded" end
+  local ok, n, why = pcall(record, isFromItem)
+  ns.Loot.End()
+  if not ok then error(n, 0) end
+  return n, why
 end
 
 -- Your own successful casts (registered for "player" only). Only the spells in Data.lootCasts (SpellEffect open
@@ -522,14 +532,20 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
+f:RegisterEvent("LOOT_READY")
 f:RegisterEvent("LOOT_OPENED")
+f:RegisterEvent("LOOT_CLOSED")
 f:RegisterEvent("PARTY_KILL")
 f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
   if event == "PARTY_KILL" then
     L.OnKill(arg2)
+  elseif event == "LOOT_READY" then
+    Core.SafeCall("loot ready", ns.Loot.Ready)
   elseif event == "LOOT_OPENED" then
     Core.SafeCall("loot", L.OnLootOpened, arg2)
+  elseif event == "LOOT_CLOSED" then
+    ns.Loot.Closed()
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     L.OnCast(arg1, arg2, arg3)
   elseif event == "PLAYER_LOGIN" then

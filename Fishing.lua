@@ -59,9 +59,9 @@ end
 -- The first source GUID of the open loot window: a string, nil when the client names none, false when it hides them.
 function F.SourceGUID()
   if not GetLootSourceInfo then return nil end
-  local n = GetNumLootItems and C.SafeNumber(GetNumLootItems()) or 0
+  local n = C.SafeNumber(ns.Loot.Count()) or 0
   for slot = 1, n do
-    local g = GetLootSourceInfo(slot)
+    local g = (ns.Loot.Source(slot) or {})[1]
     if C.IsSecret(g) then return false end
     g = str(g)
     if g then return g end
@@ -84,11 +84,11 @@ end
 -- Items in the open window: { [itemID] = true }, or nil when the client hides any of it.
 function F.ReadItems()
   if not (GetNumLootItems and GetLootSlotLink) then return nil end
-  local n = GetNumLootItems()
+  local n = ns.Loot.Count()
   if C.IsSecret(n) then return nil end
   local out = {}
   for slot = 1, C.SafeNumber(n) or 0 do
-    local link = GetLootSlotLink(slot)
+    local link = ns.Loot.Link(slot)
     if C.IsSecret(link) then return nil end
     local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
     if id then out[id] = true end
@@ -242,17 +242,95 @@ function F.AddTooltip(tooltip, itemID)
   return true
 end
 
+-- Pools: hovering a fishing pool (a game object, no unit or item) lists what DEB logged there. Pools are matched by the
+-- name the tooltip shows: a name DEB logged catches at, or one that reads like a pool.
+F.POOL_TOP = 5
+local POOL_WORDS = { "School", "Swarm", "Wreckage", "Elemental Water" }
+
+local function isPool(name)
+  for _, s in pairs(F.All()) do if s.spot == name and name ~= F.OPEN_WATER and name ~= F.POOL then return true end end
+  for _, w in ipairs(POOL_WORDS) do if name:find(w, 1, true) then return true end end
+  return false
+end
+
+-- Catches logged at pools of this name (every zone, yours and shared): { { id, seen } }, most often first, and the total.
+function F.PoolCatches(name)
+  local total, items = 0, {}
+  for _, s in pairs(F.All()) do
+    if s.spot == name then
+      total = total + s.n
+      for id, k in pairs(s.items) do items[id] = (items[id] or 0) + k end
+    end
+  end
+  local rows = {}
+  for id, k in pairs(items) do rows[#rows + 1] = { id = id, seen = k } end
+  table.sort(rows, function(a, b) if a.seen ~= b.seen then return a.seen > b.seen end return a.id < b.id end)
+  return rows, total
+end
+
+-- Lines for a pool tooltip, or nil when the name isn't a pool: "Item: 45% of 40 catches" / "Item: 2 in 7 catches (learning)".
+function F.PoolLines(name)
+  if not (db and name and isPool(name)) then return nil end
+  local rows, total = F.PoolCatches(name)
+  local out = { "Catches here (Dwarf Explorer's Bible):" }
+  if total == 0 then out[2] = "No catches logged yet" return out end
+  for i = 1, math.min(F.POOL_TOP, #rows) do
+    local r = rows[i]
+    out[#out + 1] = total >= F.MIN_CATCHES and ("%s: %d%% of %d catches"):format(RM.Name(r.id), math.floor(r.seen * 100 / total + 0.5), total)
+      or ("%s: %d in %d catches (learning)"):format(RM.Name(r.id), r.seen, total)
+  end
+  if #rows > F.POOL_TOP then out[#out + 1] = ("+%d more"):format(#rows - F.POOL_TOP) end
+  return out
+end
+
+local shown = setmetatable({}, { __mode = "k" })   -- tooltip -> pool name we already added lines for
+function F.AddPoolTooltip(tooltip, name)
+  name = str(name)
+  if not name or shown[tooltip] == name then return false end
+  local lines = F.PoolLines(name)
+  if not lines then return false end
+  shown[tooltip] = name
+  tooltip:AddLine(lines[1], 0.4, 0.8, 1)
+  for i = 2, #lines do tooltip:AddLine("  " .. lines[i], 0.85, 0.85, 0.85, true) end
+  return true
+end
+
+-- Fallback for a tooltip the data hook missed: a shown GameTooltip with no unit and no item whose first line is a pool.
+function F.CheckTooltip(tooltip)
+  if tooltip ~= GameTooltip or not (tooltip.IsShown and tooltip:IsShown()) then return false end
+  if tooltip.GetUnit and select(2, tooltip:GetUnit()) then return false end
+  if tooltip.GetItem and tooltip:GetItem() then return false end
+  local left = _G.GameTooltipTextLeft1
+  local text = left and left.GetText and left:GetText()
+  if not F.AddPoolTooltip(tooltip, text) then return false end
+  tooltip:Show()   -- grow to fit the new lines
+  return true
+end
+
+function F.TooltipCleared(tooltip) shown[tooltip] = nil end   -- the client rebuilds a tooltip from scratch
+
 local function OnObjectTooltip(tooltip, data)
   if tooltip ~= GameTooltip or type(data) ~= "table" or C.IsSecret(data.guid) then return end
   local line = type(data.lines) == "table" and data.lines[1]
   F.LearnObjectName(data.guid, line and line.leftText)
+  F.AddPoolTooltip(tooltip, line and line.leftText)
 end
 
+local function check() Core.SafeCall("pool tooltip", F.CheckTooltip, GameTooltip) end
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
-f:SetScript("OnEvent", function()
+f:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
+f:SetScript("OnEvent", function(_, event)
+  if event == "UPDATE_MOUSEOVER_UNIT" then check() return end
   if TooltipDataProcessor and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Object then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Object, function(t, d) Core.SafeCall("object tooltip", OnObjectTooltip, t, d) end)
+  end
+  if GameTooltip and GameTooltip.HookScript then
+    GameTooltip:HookScript("OnTooltipCleared", F.TooltipCleared)
+    GameTooltip:HookScript("OnShow", function()
+      check()
+      if C_Timer and C_Timer.After then C_Timer.After(0, check) end   -- the first line may not be set yet
+    end)
   end
 end)
 RM.AddModule(F)

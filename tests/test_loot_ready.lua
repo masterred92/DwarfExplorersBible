@@ -1,0 +1,115 @@
+-- 1.7.0: a fast-loot addon empties the window on LOOT_READY, before LOOT_OPENED. Loot.lua's snapshot keeps every recorder working.
+package.path = "./tests/?.lua;" .. package.path
+local M = require("mock_wow")
+M.install()
+M.installLDB()
+local tipLines = {}
+GameTooltip = M.frameObj("GameTooltip")
+rawset(GameTooltip, "AddLine", function(_, t) tipLines[#tipLines + 1] = t end)
+rawset(GameTooltip, "AddDoubleLine", function(_, a, b) tipLines[#tipLines + 1] = a .. " = " .. b end)
+UISpecialFrames, tinsert = {}, table.insert
+GetMoneyString = function(c) return c .. "c" end
+local postCalls = {}
+TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) postCalls[kind] = fn end }
+Enum = { TooltipDataType = { Item = 0, Unit = 2, Object = 4 }, ItemClass = { Tradegoods = 7 }, LootSlotType = { Item = 1, Money = 2 } }
+local hooks = {}
+hooksecurefunc = function(tbl, name, fn) hooks[name] = fn; return tbl end
+local zone, sub = "Westfall", "Sentinel Hill"
+GetRealZoneText = function() return zone end
+GetSubZoneText = function() return sub end
+local CLASS = { [2589] = 7, [6291] = 0, [4634] = 15, [21228] = 15, [728] = 9, [3818] = 7, [2447] = 7 }
+C_Item = { GetItemInfoInstant = function(id) if CLASS[id] then return id, "", "", "", 134400, CLASS[id], 0 end end }
+local bag = { [1] = 4634, [2] = 21228 }
+C_Container = { UseContainerItem = function() end, GetContainerItemID = function(b, s) return b == 0 and bag[s] or nil end }
+local guidItem
+C_TooltipInfo = { GetItemByGUID = function() return guidItem and { id = guidItem } or nil end }
+
+local ns = M.loadAddon(".", "DwarfExplorersBible")
+ns.CommunityDrops = nil
+M.fire("PLAYER_LOGIN")
+local RM, T, SD, F, Le = ns.RM, ns.Treasure, ns.ShareData, ns.Fishing, ns.Learn
+local db = KennyDwarfExplorersBibleDB
+local function has(lines, s) for _, l in ipairs(lines) do if tostring(l):find(s, 1, true) then return true end end return false end
+
+local loot = {}
+GetNumLootItems = function() return #loot end
+GetLootSlotType = function(i) return loot[i].kind end
+GetLootSlotInfo = function() return 134400, "x", 1, nil, 1 end
+GetLootSlotLink = function(i) return loot[i].link end
+GetLootSourceInfo = function(i) return unpack(loot[i].sources) end
+local fishing = false
+IsFishingLoot = function() return fishing end
+UnitIsDead = function() return false end
+local function link(id) return "|cffffffff|Hitem:" .. id .. "::::::::|h[x]|h|r" end
+local function window(guid, items)
+  loot = {}
+  for _, id in ipairs(items) do loot[#loot + 1] = { kind = 1, link = link(id), sources = { guid, 1 } } end
+end
+local CHEST = "GameObject-0-4372-0-1-2843-00000000A1"
+
+
+-- A fast-loot addon: the window is full at LOOT_READY and already empty at LOOT_OPENED.
+local function fast(guid, items, isFromItem)
+  window(guid, items); M.fire("LOOT_READY", true)
+  loot = {}
+  M.fire("LOOT_OPENED", true, isFromItem or false)
+end
+local CHEST = "GameObject-0-4372-0-1-2843-00000000A1"
+local POOL = "GameObject-0-4372-0-1-180682-00000000AA"
+postCalls[4](GameTooltip, { guid = CHEST, lines = { { leftText = "Battered Chest" } } })
+postCalls[4](GameTooltip, { guid = POOL, lines = { { leftText = "Oily Blackmouth School" } } })
+
+-- 1. Chest (treasure).
+fast(CHEST, { 2589, 728 })
+local s = db.treasure.spots["o|2843|Westfall|Sentinel Hill"]
+M.check(s and s.n == 1 and s.items[2589] == 1 and s.items[728] == 1, "chest emptied before LOOT_OPENED is still recorded")
+M.fire("LOOT_OPENED", true, false)
+M.check(s.n == 1, "a second LOOT_OPENED for the same session is not counted again")
+M.fire("LOOT_CLOSED")
+M.advance(61); fast(CHEST, { 2589 })
+M.check(s.n == 2, "a new session (LOOT_READY again) is a new opening")
+
+-- 2. Mob drops.
+M.advance(5); fast("Creature-0-4372-0-1-116-0000000001", { 2589, 728 })
+local d = db.drops[116]
+M.check(d and d[728] and d[728].seen == 1 and d[728].loots == 1 and d[2589] and d[2589].seen == 1, "corpse emptied before LOOT_OPENED: drops counted")
+M.fire("LOOT_CLOSED")
+
+-- 3. Fishing (pool name and catches).
+fishing = true
+M.advance(5); fast(POOL, { 6291 })
+fishing = false
+local f = db.fishing.spots["Westfall|Oily Blackmouth School"]
+M.check(f and f.n == 1 and f.items[6291] == 1, "fishing catch emptied by the fast looter is counted once")
+M.check(db.treasure.spots["o|180682|Westfall|Sentinel Hill"] == nil, "and a pool is still not a container")
+M.fire("LOOT_CLOSED")
+
+-- 4. Gathering (Where.lua): the herb cast, then the window.
+M.advance(61); M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", 2366)
+fast("GameObject-0-4372-0-1-1618-00000000A4", { 2447 })
+local g = ns.Where.AllGather()["Westfall"]
+M.check(g and g[2447] and g[2447].k == "herb" and g[2447].n == 1, "herb emptied by the fast looter is a gathering sighting")
+M.check(db.treasure.spots["o|1618|Westfall|Sentinel Hill"] == nil, "and not a container")
+M.fire("LOOT_CLOSED")
+
+-- 5. Lockbox from your bags (isFromItem).
+guidItem = 4634
+M.advance(5); fast("Item-4372-0-4000000000A1B2C3", { 2589, 3818 }, true)
+local box = db.treasure.spots["i|4634||"]
+M.check(box and box.n == 1 and box.items[3818] == 1, "lockbox emptied before LOOT_OPENED is recorded")
+M.fire("LOOT_CLOSED")
+
+-- 6. No LOOT_READY (the old order) still works from the live window; a window with nothing in it records nothing.
+M.advance(61); window(CHEST, { 2589 }); M.fire("LOOT_OPENED", false, false)
+M.check(s.n == 3, "LOOT_OPENED alone reads the live window")
+M.fire("LOOT_CLOSED")
+loot = {}; M.fire("LOOT_READY", true); M.fire("LOOT_OPENED", true, false)
+M.check(s.n == 3, "an empty window records nothing")
+M.fire("LOOT_CLOSED")
+
+-- 7. A stale snapshot (a window that never opened) is not used for the next window.
+window(CHEST, { 2589 }); M.fire("LOOT_READY", true)
+M.advance(120); window("GameObject-0-4372-0-1-2850-00000000B1", { 6291 }); M.fire("LOOT_OPENED", false, false)
+M.check(db.treasure.spots["o|2850|Westfall|Sentinel Hill"] and s.n == 3, "a snapshot older than a minute is dropped for the live window")
+
+M.done("LOOT_READY snapshot (1.7.0)")

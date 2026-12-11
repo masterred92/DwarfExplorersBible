@@ -62,9 +62,9 @@ end
 function W.LootItems()
   local out = {}
   if not (GetNumLootItems and GetLootSlotLink) then return out end
-  local n = C.SafeNumber(GetNumLootItems()) or 0
+  local n = C.SafeNumber(ns.Loot.Count()) or 0
   for slot = 1, n do
-    local link = GetLootSlotLink(slot)
+    local link = ns.Loot.Link(slot)
     if C.IsSecret(link) then return {} end
     local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
     local recipe = id and ns.Learn and ns.Learn.IsRecipeItem(id)
