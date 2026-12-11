@@ -6,6 +6,7 @@
 - Container finds from 1.6.0 (recipe items found in chests) now live in the Treasure log; the old "open" gathering sightings are dropped and ignored.
 - The tab bar has five tabs of 120 px.
 - Fix: fast-loot addons (Fast Auto Loot, SpeedyAutoLoot) take the items during LOOT_READY, so by LOOT_OPENED the window could be empty and catches, drops, containers and gathering went uncounted. The window is now snapshotted on LOOT_READY (LOOT_OPENED still works without it) and every recorder reads that snapshot, once per loot session.
+- Fish and other items you caught now show on the Materials page (callout and "Nearest" tooltip line) as "Fished from <pool>, <zone>" instead of "Not seen in the world yet". A window that closes without LOOT_OPENED is recorded from its snapshot too.
 - Hovering a fishing pool now lists what DEB logged there in the normal tooltip: the top 5 catches as "Item: N% of M catches" ("learning" under 20 catches), or "No catches logged yet". Pools are matched by the name the tooltip shows.
 - Recipe tooltips no longer repeat the "In Classic" hint when a vendor or mob confirmed in Forever is the one it names.
 

@@ -195,7 +195,8 @@ local function sourceSummary(e)
   end
   if #mobs > 0 then bits[#bits + 1] = "Mobs: " .. table.concat(mobs, ", ") .. (#e.mobs > 2 and (" +" .. (#e.mobs - 2)) or "") end
   for _, g in ipairs(e.gather) do
-    bits[#bits + 1] = ("You %s it there %d %s"):format(GATHER_VERB[g.kind] or "found", g.n, g.n == 1 and "time" or "times")
+    if g.spot then bits[#bits + 1] = ("Fished from %s, %s"):format(g.spot, e.zone)
+    else bits[#bits + 1] = ("You %s it there %d %s"):format(GATHER_VERB[g.kind] or "found", g.n, g.n == 1 and "time" or "times") end
   end
   return table.concat(bits, " · ")
 end

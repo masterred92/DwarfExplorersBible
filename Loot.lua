@@ -33,6 +33,8 @@ end
 
 -- LOOT_READY: fires before any fast-loot addon can empty the window.
 function L.Ready() snap = read() end
+-- A snapshot LOOT_OPENED never used (the window closed first): still to be recorded.
+function L.Pending() return snap ~= nil and snap.key ~= lastKey end
 -- LOOT_CLOSED: the session is over.
 function L.Closed() snap = nil end
 

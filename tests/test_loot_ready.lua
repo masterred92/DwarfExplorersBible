@@ -82,6 +82,14 @@ fishing = false
 local f = db.fishing.spots["Westfall|Oily Blackmouth School"]
 M.check(f and f.n == 1 and f.items[6291] == 1, "fishing catch emptied by the fast looter is counted once")
 M.check(db.treasure.spots["o|180682|Westfall|Sentinel Hill"] == nil, "and a pool is still not a container")
+-- The Materials page: a fished-up item is no longer "Not seen in the world yet".
+local card = ns.RM.CalloutCard(6291, "Westfall", 10)
+M.check(card.kind == "farmHere" and card.detail == "Fished from Oily Blackmouth School, Westfall", "Materials callout: Fished from <pool>, <zone>")
+card = ns.RM.CalloutCard(6291, "Elwynn Forest", 10)
+M.check(card.kind == "nearest" and card.detail:find("Fished from Oily Blackmouth School, Westfall", 1, true) ~= nil, "from another zone it is the nearest spot")
+local wf = ns.Where.WhereToFarm(6291, "Westfall", 10)
+M.check(not wf.empty and wf.here.gather[1].spot == "Oily Blackmouth School" and wf.here.gather[1].n == 1, "WhereToFarm carries the pool and the count")
+M.check(ns.Where.TooltipText(6291) == "Fish here: Westfall", "tooltip: Fish here")
 M.fire("LOOT_CLOSED")
 
 -- 4. Gathering (Where.lua): the herb cast, then the window.
@@ -111,5 +119,12 @@ M.fire("LOOT_CLOSED")
 window(CHEST, { 2589 }); M.fire("LOOT_READY", true)
 M.advance(120); window("GameObject-0-4372-0-1-2850-00000000B1", { 6291 }); M.fire("LOOT_OPENED", false, false)
 M.check(db.treasure.spots["o|2850|Westfall|Sentinel Hill"] and s.n == 3, "a snapshot older than a minute is dropped for the live window")
+
+-- 8. A window that closes without a LOOT_OPENED is recorded from its snapshot, once.
+M.advance(61); window(CHEST, { 2589 }); M.fire("LOOT_READY", true); loot = {}
+M.fire("LOOT_CLOSED")
+M.check(s.n == 4, "LOOT_READY then LOOT_CLOSED (no LOOT_OPENED) still records the opening")
+M.fire("LOOT_CLOSED")
+M.check(s.n == 4, "and a second close records nothing")
 
 M.done("LOOT_READY snapshot (1.7.0)")

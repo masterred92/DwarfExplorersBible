@@ -192,9 +192,27 @@ function W.WhereToFarm(itemID, zoneName, playerLevel)
     local g = items[itemID]
     if g then table.insert(entry(zone).gather, { kind = g.k, n = g.n }) end
   end
+  -- Fishing log: pools (or open water) it was caught at. Replaces the zone's plain "fish" sighting, which is the same catch.
+  local fished = {}
+  for _, s in pairs(ns.Fishing and ns.Fishing.All() or {}) do
+    local seen = s.items[itemID]
+    if seen and seen > 0 then
+      fished[s.zone] = fished[s.zone] or {}
+      table.insert(fished[s.zone], { kind = "fish", n = seen, spot = s.spot })
+    end
+  end
+  for zone, rows in pairs(fished) do
+    local e = entry(zone)
+    for i = #e.gather, 1, -1 do if e.gather[i].kind == "fish" then table.remove(e.gather, i) end end
+    for _, r in ipairs(rows) do table.insert(e.gather, r) end
+  end
   for _, e in pairs(byZone) do
     table.sort(e.mobs, function(a, b) if a.pct ~= b.pct then return a.pct > b.pct end return a.cid < b.cid end)
-    table.sort(e.gather, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.kind < b.kind end)
+    table.sort(e.gather, function(a, b)
+      if a.n ~= b.n then return a.n > b.n end
+      if a.kind ~= b.kind then return a.kind < b.kind end
+      return (a.spot or "") < (b.spot or "")
+    end)
     if e.inCurrentZone then out.here = e else out.nearby[#out.nearby + 1] = e end
   end
   table.sort(out.nearby, function(a, b) if a.cost ~= b.cost then return a.cost < b.cost end return a.zone < b.zone end)
@@ -218,7 +236,7 @@ function W.EntryText(e)
   local bits = {}
   local m = e.mobs[1]
   if m then bits[#bits + 1] = ("%s, %d%%"):format(m.name or ("mob " .. m.cid), m.pct) end
-  for _, g in ipairs(e.gather) do bits[#bits + 1] = g.kind end
+  for _, g in ipairs(e.gather) do bits[#bits + 1] = g.spot and ("fished at " .. g.spot) or g.kind end
   return e.zone .. (#bits > 0 and (" (" .. table.concat(bits, ", ") .. ")") or "")
 end
 

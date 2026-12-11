@@ -545,6 +545,7 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
   elseif event == "LOOT_OPENED" then
     Core.SafeCall("loot", L.OnLootOpened, arg2)
   elseif event == "LOOT_CLOSED" then
+    if ns.Loot.Pending() then Core.SafeCall("loot", L.OnLootOpened, false) end   -- LOOT_OPENED never came
     ns.Loot.Closed()
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     L.OnCast(arg1, arg2, arg3)
