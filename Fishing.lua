@@ -16,7 +16,7 @@ F.POOL = "Fishing pool"  -- a pool whose name DEB hasn't learned yet
 F.MIN_CATCHES = 20      -- a catch rate is shown after this many catches at a spot (like mob drops)
 F.MAX_SPOTS = 80
 F.MAX_ITEMS = 30
-F.MAX_NAMES = 200
+F.MAX_NAMES = 400      -- game object names kept (pools and Treasure.lua's containers)
 F.REPEAT = 1.0          -- seconds: the same loot source again this soon is the same window, not a new catch
 F.FF_ADDON = "ForeverFishing"
 F.FF_COMMAND = "/fish"
@@ -43,7 +43,7 @@ function F.ObjectID(guid)
   return tonumber(entry)
 end
 
--- Pool names, learned from object tooltips (TooltipDataProcessor, Object type).
+-- Object names (pools, chests), learned from object tooltips (TooltipDataProcessor, Object type).
 function F.LearnObjectName(guid, name)
   local id, nm = F.ObjectID(guid), str(name)
   if not (db and id and nm) or id == F.BOBBER then return end
@@ -56,21 +56,29 @@ function F.LearnObjectName(guid, name)
   names[id] = nm
 end
 
+-- The first source GUID of the open loot window: a string, nil when the client names none, false when it hides them.
+function F.SourceGUID()
+  if not GetLootSourceInfo then return nil end
+  local n = GetNumLootItems and C.SafeNumber(GetNumLootItems()) or 0
+  for slot = 1, n do
+    local g = GetLootSourceInfo(slot)
+    if C.IsSecret(g) then return false end
+    g = str(g)
+    if g then return g end
+  end
+  return nil
+end
+
+-- A game object's name, once its tooltip has shown it (pools here, chests for Treasure.lua).
+function F.ObjectName(id) return db and db.fishing.objNames[id] or nil end
+
 -- The spot the open window came from: pool name, F.POOL, or F.OPEN_WATER. Returns spot, source GUID; nil when hidden.
 function F.Spot()
-  local guid
-  if GetLootSourceInfo then
-    local n = GetNumLootItems and C.SafeNumber(GetNumLootItems()) or 0
-    for slot = 1, n do
-      local g = GetLootSourceInfo(slot)
-      if C.IsSecret(g) then return nil end
-      g = str(g)
-      if g then guid = g break end
-    end
-  end
+  local guid = F.SourceGUID()
+  if guid == false then return nil end
   local id = F.ObjectID(guid)
   if not id or id == F.BOBBER then return F.OPEN_WATER, guid end
-  return db.fishing.objNames[id] or F.POOL, guid
+  return F.ObjectName(id) or F.POOL, guid
 end
 
 -- Items in the open window: { [itemID] = true }, or nil when the client hides any of it.

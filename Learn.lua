@@ -66,26 +66,32 @@ local function zoneOf(cid)
   return best
 end
 
--- What DEB has seen in Forever for one recipe item: { "Vendor: ...", "Dropped by ...", "Found in a container: ..." }.
-function L.Observed(item)
-  local out = {}
-  local V, Dr, W = ns.Vendors, ns.Drops, ns.Where
-  for _, v in ipairs(V and V.GetVendorsForItem(item) or {}) do
-    out[#out + 1] = ("Vendor: %s (%s) — %s%s"):format(v.npc, v.subzone and (v.subzone .. ", " .. v.zone) or v.zone,
-      C.Money(v.price), v.limited and " (limited stock)" or "")
-  end
+-- "Dropped by <mob>, <zone>: 1 in 40 looted corpses" for every mob DEB has seen drop the item.
+function L.DropLines(item)
+  local out, Dr = {}, ns.Drops
   for _, row in ipairs(Dr and Dr.SourcesOf(item).rows or {}) do
     if (row.seen or 0) > 0 then
       local z = zoneOf(row.cid)
       out[#out + 1] = ("Dropped by %s%s: %d in %d looted corpses"):format(Dr.MobName(row.cid), z and (", " .. z) or "", row.seen, row.loots)
     end
   end
+  return out
+end
+
+-- What DEB has seen in Forever for one recipe item: { "Vendor: ...", "Dropped by ...", "Found in: ...", "Fished up: ..." }.
+function L.Observed(item)
+  local out = {}
+  local V, W, T = ns.Vendors, ns.Where, ns.Treasure
+  for _, v in ipairs(V and V.GetVendorsForItem(item) or {}) do
+    out[#out + 1] = ("Vendor: %s (%s) — %s%s"):format(v.npc, v.subzone and (v.subzone .. ", " .. v.zone) or v.zone,
+      C.Money(v.price), v.limited and " (limited stock)" or "")
+  end
+  for _, line in ipairs(L.DropLines(item)) do out[#out + 1] = line end
+  for _, r in ipairs(T and T.FoundIn(item) or {}) do out[#out + 1] = "Found in: " .. T.FoundText(r) end
   local finds = {}
   for zone, items in pairs(W and W.AllGather() or {}) do
     local g = items[item]
-    if g and (g.k == "open" or g.k == "fish") then
-      finds[#finds + 1] = { text = ("%s: %s (%d)"):format(g.k == "open" and "Found in a container" or "Fished up", zone, g.n), n = g.n }
-    end
+    if g and g.k == "fish" then finds[#finds + 1] = { text = ("Fished up: %s (%d)"):format(zone, g.n), n = g.n } end
   end
   table.sort(finds, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.text < b.text end)
   for _, f in ipairs(finds) do out[#out + 1] = f.text end

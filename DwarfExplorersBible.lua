@@ -636,11 +636,13 @@ local function addLines(tooltip, itemID, expanded)
   end
   if (uses or camp) and settings.altClick then tooltip:AddLine("  Alt-click: what can I make?", 0.5, 0.5, 0.5) end
 end
--- Then, for any item: where a recipe item is learned from (Learn.lua) and where a fish was caught (Fishing.lua).
+-- Then, for any item: where a recipe item is learned from (Learn.lua), where a fish was caught (Fishing.lua), and where
+-- it was found in a container or what a container opens into (Treasure.lua).
 local function addAllLines(tooltip, itemID, expanded)
   addLines(tooltip, itemID, expanded)
   if ns.Learn then ns.Learn.AddTooltip(tooltip, itemID) end
   if ns.Fishing then ns.Fishing.AddTooltip(tooltip, itemID) end
+  if ns.Treasure then ns.Treasure.AddTooltip(tooltip, itemID) end
 end
 M.AddTooltipLines = addAllLines
 
@@ -858,7 +860,7 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
       "shared drop sources: " .. M.CountKeys(db.dropShares), "order " .. settings.sources,
       "characters " .. M.CountKeys(db.alts), "vendors " .. M.CountKeys(db.vendors.list), "shopping " .. M.CountKeys(db.shopping.items) })
   elseif lc == "help" then
-    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | sources | prefer <id> | order a,b,c | tooltip | altclick | nativeprofit | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
+    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | treasure | sources | prefer <id> | order a,b,c | tooltip | altclick | nativeprofit | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
     Core.Print("source ids: pricelog, auctionator, tsm, auctioneer, scan, baseline (always last)")
   else
     local id = M.ParseItem(msg)

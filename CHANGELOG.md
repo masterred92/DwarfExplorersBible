@@ -1,3 +1,11 @@
+## 1.7.0
+
+- New Treasure tab (`/deb treasure`): world chests, crates and barrels you open, and lockboxes, junkboxes, trunks, crates and clams you open from your bags, with zone, subzone and what was inside. Containers are listed by zone, your zone first.
+- Tooltips: "Found in: <container>, <zone> (n of M opened)" on materials and recipes; lockboxes and trunks say what they open into, the Lockpicking skill of their lock (client tables) and where they dropped or were fished up.
+- Container sightings are shared with your group like other sightings (older versions ignore them). Lockboxes dropped by mobs are counted like trade goods.
+- Container finds from 1.6.0 (recipe items found in chests) now live in the Treasure log; the old "open" gathering sightings are dropped and ignored.
+- The tab bar has five tabs of 120 px.
+
 ## 1.6.0
 
 - Recipe items now say what they teach, at what skill, and where to learn it ("Learn from:"): merchants, mob drops and containers seen in Forever, "Learned with the profession", or "Source not confirmed yet" with the WoW Classic source as a hint (nexus-devs/wow-classic-items, MIT). Recipe rows show the same in their tooltip. 1,589 recipe items from client build 1.60.1.71346, including two Forever-only ones known only from hotfixes.

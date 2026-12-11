@@ -1,9 +1,9 @@
 -- The Guide window (1.3.0 layout, from UI Bot's tabbed spec): a title bar
--- with the search box, four tabs (Materials | Shopping | Seeds | Alts, Nav.lua), and one pane per tab. This file
+-- with the search box, five tabs (Materials | Shopping | Seeds | Alts | Treasure, Nav.lua), and one pane per tab. This file
 -- builds the window, the tab bar and the Materials pane: Back + breadcrumb, the picked material with its price and
 -- price-source badge, the fixed 38 px "Right Here / Nearest Spot" card, "Show only" filters (Make now) and the
 -- Best skill-up sort, one row per recipe, the crafting chain strip, and the mobs it drops from (Drops.lua).
--- The other three panes are in UITabs.lua (M.RegisterPane).
+-- The other four panes are in UITabs.lua (M.RegisterPane).
 -- LAYOUT.STRIP_MODE "hover" (default, Kenny Nov 20): one click opens a row; the strip follows the row you point at
 -- and stays on it after the mouse leaves. "click": the first click puts a row in the strip, a second click opens it.
 -- Combat: nothing here is a protected frame, and still no SetPoint / SetSize / SetWidth / SetHeight runs while
@@ -17,7 +17,7 @@ local LAYOUT = {
   width = 660, height = 702,             -- 1.2.0's 632 + 30 (tab bar) + 40 (callout card)
   bg = { 0.05, 0.04, 0.02, 1 },          -- opaque (Kenny's pick); the old window was 0.94 over a tooltip texture
   STRIP_MODE = "hover",                  -- "hover" or "click" (see the top of this file)
-  tabTop = 38, tabH = 26, tabW = 152, tabGap = 8, tabRule = 68,   -- 4 x 152 + 3 x 8 = 632 px
+  tabTop = 38, tabH = 26, tabW = 120, tabGap = 8, tabRule = 68,   -- 5 x 120 + 4 x 8 = 632 px
   navTop = 72, navRule = 98, headerTop = 102,
   cardTop = 154, cardH = 38,             -- Right Here / Nearest Spot card: fixed height, never resized
   filtersTop = 198, hintTop = 223,       -- the grey hint under the filters sits in its own 14 px slot
@@ -503,6 +503,7 @@ local KEYS = {
   shopping = "Tick a line when you have it. Vendors and alts come first, so you spend less at the AH.",
   seeds = "Information only: DEB never plants or uses anything for you.",
   alts = "Each character updates when you log in on it and open its professions and bank.",
+  treasure = "Only what you and your group have opened: contents show what players saw, not a full loot table.",
 }
 M.FOOT_KEYS = KEYS
 
@@ -805,6 +806,7 @@ local TAB_TIPS = {
   shopping = "Your shopping list: vendor first, then your alts, then the Auction House.",
   seeds = "Herb seeds, the Greenhouse and the Seed Hybridizer in your bags and bank.",
   alts = "Which of your characters can craft something, and who holds which mats.",
+  treasure = "Chests, crates, lockboxes and trunks you've opened, by zone, and what was inside.",
 }
 local function paintTabs(current)
   for tab, b in pairs(win.tabs) do

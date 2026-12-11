@@ -15,16 +15,19 @@ W.MAX_PER_ZONE = 60       -- items per zone
 W.OTHER_CONTINENT = 30000 -- yards added for a zone on another continent
 W.UNKNOWN_ZONE = 60000    -- a zone name the map tables don't have (instance, new area)
 W.LEVEL_YARDS = 600       -- each level a zone starts above you counts like this many yards
-W.KINDS = { herb = "Herb", mine = "Mine", skin = "Skin", fish = "Fish", open = "Open", mob = "Farm" }
+W.KINDS = { herb = "Herb", mine = "Mine", skin = "Skin", fish = "Fish", mob = "Farm" }
 
 function W.Attach(d)
   db = d
   db.gather = type(db.gather) == "table" and db.gather or {}
+  for _, z in pairs(db.gather) do   -- 1.6.0's "open" sightings moved to Treasure.lua in 1.7.0
+    for id, e in pairs(z) do if not W.KINDS[e.k] then z[id] = nil end end
+  end
 end
 
 local function count(t) local n = 0; for _ in pairs(t) do n = n + 1 end; return n end
 
--- Record one gathering sighting (yours): item, kind (herb/mine/skin/fish, or open: a recipe item from a container), zone. Bounded per zone and in zones.
+-- Record one gathering sighting (yours): item, kind (herb/mine/skin/fish), zone. Bounded per zone and in zones.
 function W.Note(itemID, kind, zone, now)
   if not (db and type(itemID) == "number" and W.KINDS[kind] and kind ~= "mob" and type(zone) == "string" and zone ~= "") then return false end
   local z = db.gather[zone]
@@ -54,9 +57,9 @@ function W.Note(itemID, kind, zone, now)
   return true
 end
 
--- Crafting materials and recipe items in the open loot window (after a gathering cast or while fishing); recipe items
--- only when recipesOnly. Hidden values skip the window.
-function W.LootItems(recipesOnly)
+-- Crafting materials and recipe items in the open loot window (after a gathering cast or while fishing). Hidden values
+-- skip the window.
+function W.LootItems()
   local out = {}
   if not (GetNumLootItems and GetLootSlotLink) then return out end
   local n = C.SafeNumber(GetNumLootItems()) or 0
@@ -65,16 +68,16 @@ function W.LootItems(recipesOnly)
     if C.IsSecret(link) then return {} end
     local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
     local recipe = id and ns.Learn and ns.Learn.IsRecipeItem(id)
-    if id and (recipe or (not recipesOnly and (RM.byReagent[id] or RM.byCamp[id]))) then out[#out + 1] = id end
+    if id and (recipe or RM.byReagent[id] or RM.byCamp[id]) then out[#out + 1] = id end
   end
   return out
 end
 
--- Called by Drops.lua when a loot window comes from your own gathering or opening cast, or from fishing.
+-- Called by Drops.lua when a loot window comes from your own gathering cast, or from fishing.
 function W.OnGatherLoot(kind)
   local zone = C.GetZone()
   local n = 0
-  for _, id in ipairs(W.LootItems(kind == "open")) do if W.Note(id, kind, zone) then n = n + 1 end end
+  for _, id in ipairs(W.LootItems()) do if W.Note(id, kind, zone) then n = n + 1 end end
   if n > 0 and ns.ShareData then ns.ShareData.OnPersonalChange() end
   return n
 end
@@ -84,6 +87,7 @@ function W.AllGather()
   local function build()
     local out = {}
     local function add(zone, id, k, n)
+      if not W.KINDS[k] then return end
       out[zone] = out[zone] or {}
       local e = out[zone][id]
       if not e then out[zone][id] = { k = k, n = n } else e.n = e.n + n end

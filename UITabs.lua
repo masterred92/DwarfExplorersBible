@@ -1,4 +1,4 @@
--- UITabs.lua: the Shopping, Seeds and Alts panes of the Guide window (UI Bot's 1.3.0 spec, section 2). UI.lua builds
+-- UITabs.lua: the Shopping, Seeds, Alts and Treasure panes of the Guide window (UI Bot's 1.3.0 spec, section 2). UI.lua builds
 -- the window and the Materials pane and calls these through M.RegisterPane. Every list is a fixed pool of 40 px slots
 -- built once (a section header uses a slot's lower 22 px with a gold rule), so switching tabs, scrolling and every
 -- refresh only change text, colours and Show/Hide: no layout ever runs in combat. Text builders are plain functions
@@ -111,7 +111,7 @@ local function fillSlots(list)
         s.hdrRight:SetText(e.right or "")
         s.hdrRule:SetShown(e.kind == "section"); s.sectionFill:SetShown(e.kind == "section")
       else
-        if s.icon.SetTexture then s.icon:SetTexture(e.itemID and K.itemIcon(e.itemID) or QUESTION) end
+        if s.icon.SetTexture then s.icon:SetTexture(e.icon or (e.itemID and K.itemIcon(e.itemID)) or QUESTION) end
         s.name:SetText(e.name or ""); K.setColor(s.name, e.nameColor or WHITE)
         s.right1:SetText(e.right1 or ""); s.line2:SetText(e.line2 or ""); s.right2:SetText(e.right2 or "")
         if s.check then s.check:SetChecked(e.checked == true); s.check:SetShown(e.onCheck ~= nil) end
@@ -501,4 +501,80 @@ M.RegisterPane("alts", {
   wheel = function(d) if alts.list then wheel(alts.list, d) end end,
 })
 
-function M.PaneLists() return { shopping = shop.list, seeds = seeds.list, alts = alts.list } end
+-- Treasure --------------------------------------------------------------------------------------
+local treasure = {}
+
+-- { kind = "section", text = zone | "Opened from your bags" } then one item row per container: name, "N opened", the
+-- top three things seen inside ("Copper Bar 4/10": seen in 4 of 10 openings), subzones or the lock's skill, row = entry.
+function M.TreasureEntries(zone)
+  local T = ns.Treasure
+  local out = {}
+  for _, g in ipairs(T and T.Groups(zone) or {}) do
+    out[#out + 1] = { kind = "section", text = g.title, right = g.title == zone and "you are here" or "" }
+    for _, e in ipairs(g.entries) do
+      local top = {}
+      for i, c in ipairs(T.Contents(e)) do
+        if i > 3 then break end
+        top[#top + 1] = ("%s %d/%d"):format(M.Name(c.id), c.seen, e.n)
+      end
+      local subs = {}
+      for sub in pairs(e.subs) do subs[#subs + 1] = sub end
+      table.sort(subs, function(a, b) if e.subs[a] ~= e.subs[b] then return e.subs[a] > e.subs[b] end return a < b end)
+      local lock = e.kind == "i" and T.Lock(e.id)
+      out[#out + 1] = { kind = "item", row = e, name = e.name, itemID = e.kind == "i" and e.id or nil,
+        icon = e.kind == "o" and T.GENERIC_ICON or nil, right1 = ("%d opened"):format(e.n),
+        line2 = #top > 0 and table.concat(top, ", ") or "nothing seen inside yet",
+        right2 = lock and lock > 0 and ("Lockpicking " .. lock) or (subs[1] and (subs[1] .. (#subs > 1 and (" +" .. (#subs - 1)) or "")) or "") }
+    end
+  end
+  return out
+end
+
+local function treasureTip(e, s)
+  local r, T = e.row, ns.Treasure
+  GameTooltip:SetOwner(s, "ANCHOR_RIGHT")
+  GameTooltip:AddLine(r.name)
+  GameTooltip:AddLine(("Opened %d time%s%s."):format(r.n, r.n == 1 and "" or "s", r.zone ~= "" and (" in " .. r.zone) or ""), 0.85, 0.85, 0.85, true)
+  local subs = {}
+  for sub in pairs(r.subs) do subs[#subs + 1] = sub end
+  table.sort(subs)
+  if #subs > 0 then GameTooltip:AddLine("Seen at: " .. table.concat(subs, ", "), MIST[1], MIST[2], MIST[3], true) end
+  local lock = r.kind == "i" and T.Lock(r.id)
+  if lock and lock > 0 then GameTooltip:AddLine("Needs Lockpicking " .. lock, 0.85, 0.85, 0.85) end
+  for i, c in ipairs(T.Contents(r)) do
+    if i > 10 then break end
+    GameTooltip:AddLine(("%s: %d of %d"):format(M.Name(c.id), c.seen, r.n), 0.7, 0.85, 0.7)
+  end
+  if r.kind == "i" then
+    for i, line in ipairs(ns.Learn.DropLines(r.id)) do if i <= 3 then GameTooltip:AddLine(line, 0.7, 0.7, 0.7, true) end end
+    for i, row in ipairs(ns.Fishing.CatchesOf(r.id)) do if i <= 2 then GameTooltip:AddLine("Fished up: " .. ns.Fishing.Text(row), 0.7, 0.7, 0.7, true) end end
+  end
+  GameTooltip:Show()
+end
+
+local function treasureRefresh()
+  if not treasure.list then return end
+  local T = ns.Treasure
+  local n, zones = T.Summary()
+  treasure.summary:SetText(n > 0 and ("%d container%s in %d zone%s you've opened"):format(n, n == 1 and "" or "s", zones, zones == 1 and "" or "s") or "")
+  treasure.list.entries = M.TreasureEntries((ns.Where.PlayerZone()))
+  treasure.list.emptyText = T.EMPTY
+  fillSlots(treasure.list)
+end
+
+M.RegisterPane("treasure", {
+  build = function(pane)
+    local fs = K.fontString
+    treasure.summary = fs(pane, "GameFontHighlight", 14, -(L.navTop + 4))
+    treasure.summary:SetWordWrap(false); treasure.summary:SetWidth(L.width - 28)
+    local note = fs(pane, "GameFontHighlight", 14, -(L.navTop + 30))
+    note:SetWordWrap(false); note:SetWidth(L.width - 28); K.setColor(note, MIST)
+    note:SetText("Built from what you and your group opened: 4/10 means seen in 4 of 10 openings.")
+    treasure.list = buildSlots(pane, "KennyDwarfExplorersBibleTreasureScroll", L.listTop, L.listRows, nil, treasureTip, false, false)
+    hookScroll(treasure.list)
+  end,
+  refresh = treasureRefresh,
+  wheel = function(d) if treasure.list then wheel(treasure.list, d) end end,
+})
+
+function M.PaneLists() return { shopping = shop.list, seeds = seeds.list, alts = alts.list, treasure = treasure.list } end

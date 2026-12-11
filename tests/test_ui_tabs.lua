@@ -71,7 +71,7 @@ local function txt(fs) return rawget(fs, "text_") or "" end
 -- 1. Window size, tab bar ----------------------------------------------------------------------------------------
 local L = RM.LAYOUT
 M.check(L.width == 660 and L.height == 702, "window 660 x 702")
-M.check(4 * L.tabW + 3 * L.tabGap == L.width - 28, "4 tabs x 152 + 3 gaps x 8 = 632 px usable width")
+M.check(5 * L.tabW + 4 * L.tabGap == L.width - 28 and #N.TABS == 5, "5 tabs x 120 + 4 gaps x 8 = 632 px usable width")
 RM.Open()
 local Wn = RM.Frame()
 M.check(N.CurrentTab() == "materials" and RM.ShownPane() == "materials", "opens on Materials")
@@ -80,13 +80,13 @@ for i, tab in ipairs(N.TABS) do
   local b = Wn.tabs[tab]
   names[#names + 1] = txt(b.label)
   local p = b.points[1]
-  M.check(b.w == 152 and b.h == 26 and p[1] == "TOPLEFT" and p[2] == 14 + (i - 1) * 160 and p[3] == -38, "tab " .. tab .. ": 152 x 26 at x " .. (14 + (i - 1) * 160) .. ", y -38")
-  M.check(width(txt(b.label)) + 16 <= 152, "tab label fits: " .. txt(b.label))
+  M.check(b.w == 120 and b.h == 26 and p[1] == "TOPLEFT" and p[2] == 14 + (i - 1) * 128 and p[3] == -38, "tab " .. tab .. ": 120 x 26 at x " .. (14 + (i - 1) * 128) .. ", y -38")
+  M.check(width(txt(b.label)) + 16 <= 120, "tab label fits: " .. txt(b.label))
 end
-M.check(table.concat(names, " | ") == "Materials | Shopping | Seeds | Alts", "tab order: Materials | Shopping | Seeds | Alts")
+M.check(table.concat(names, " | ") == "Materials | Shopping | Seeds | Alts | Treasure", "tab order: Materials | Shopping | Seeds | Alts | Treasure")
 M.check(Wn.tabs.materials.active and Wn.tabs.materials.bar.shown and not Wn.tabs.shopping.active and not Wn.tabs.shopping.bar.shown, "active tab: gold top bar; idle tabs: none")
 -- Clicking a tab: one pane shown, the others hidden, and the footer key follows.
-for _, tab in ipairs({ "shopping", "seeds", "alts", "materials" }) do
+for _, tab in ipairs({ "shopping", "seeds", "alts", "treasure", "materials" }) do
   Wn.tabs[tab].scripts.OnClick(Wn.tabs[tab])
   local only = true
   for t, p in pairs(Wn.panes) do if (t == tab) ~= (p.shown == true) then only = false end end
@@ -445,7 +445,7 @@ for _, f in ipairs(M.frames) do watch(f) end
 for _, f in ipairs(M.frames) do for _, kid in ipairs(rawget(f, "kids") or {}) do watch(kid) end end
 S.AddItem(2589, 8); S.AddItem(2320, 2)
 M.combat = true
-for _, tab in ipairs({ "shopping", "seeds", "alts", "materials" }) do Wn.tabs[tab].scripts.OnClick(Wn.tabs[tab]) end
+for _, tab in ipairs({ "shopping", "seeds", "alts", "treasure", "materials" }) do Wn.tabs[tab].scripts.OnClick(Wn.tabs[tab]) end
 RM.Navigate(2840, true); RM.Navigate(2996, true); RM.GoBack()
 Wn.rows[2].scripts.OnEnter(Wn.rows[2]); Wn.rows[1].scripts.OnEnter(Wn.rows[1])
 RM.SetFilter("filterMakeNow", true); RM.SetFilter("filterMakeNow", false)
@@ -500,4 +500,25 @@ M.check(RM.FreshnessBadge(987654323):find("age unknown", 1, true), "undated obse
 KennyPriceLog = previousPL
 M.check(ns.Prices.Freshness({ price = 100, kind = "ah", ageSeconds = 60 }) == "fresh", "recent observation status")
 M.check(ns.Prices.Freshness({ price = 100, kind = "ah", source = "baseline" }) == "baseline", "baseline remains distinct")
+-- 9. Treasure pane ------------------------------------------------------------------------------------------------
+N.ShowTab("treasure")
+local tre = RM.PaneLists().treasure
+M.check(RM.ShownPane() == "treasure" and tre.empty.shown and txt(tre.empty) == ns.Treasure.EMPTY, "Treasure pane: empty sentence before anything is opened")
+ns.Treasure.Record("o", 2843, "Dun Morogh", "Kharanos", { [2589] = true, [2318] = true })
+ns.Treasure.Record("o", 2843, "Dun Morogh", "Kharanos", { [2589] = true })
+ns.Treasure.Record("o", 2843, "Elwynn Forest", "", { [2589] = true })
+ns.Treasure.Record("i", 4634, "", "", { [2589] = true })
+bump()
+local te = RM.TreasureEntries("Dun Morogh")
+M.check(te[1].kind == "section" and te[1].text == "Dun Morogh" and te[1].right == "you are here", "your zone's header first")
+M.check(te[2].kind == "item" and te[2].right1 == "2 opened" and te[2].line2 == "Linen Cloth 2/2, Light Leather 1/2" and te[2].right2 == "Kharanos", "container row: opens, top contents seen/opens, subzone")
+M.check(te[3].text == "Opened from your bags" and te[4].name == RM.Name(4634) and te[4].right2 == "Lockpicking 70", "bag containers next, with the lock skill")
+M.check(te[5].text == "Elwynn Forest", "other zones after")
+N.ShowTab("treasure")
+M.check(not tre.empty.shown and (rawget(tre.slots[2], "entry") or {}).name == te[2].name, "rows shown on screen")
+tipLines = {}
+tre.slots[2].scripts.OnEnter(tre.slots[2])
+M.check(tipLines[2] == "Opened 2 times in Dun Morogh." and table.concat(tipLines, "\n"):find("Linen Cloth: 2 of 2", 1, true), "row tooltip: opens and contents")
+M.slash("/deb", "treasure")
+M.check(RM.ShownPane() == "treasure", "/deb treasure shows the Treasure pane")
 M.done("UI tabs (1.3.0)")

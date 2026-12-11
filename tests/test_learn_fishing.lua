@@ -65,12 +65,12 @@ M.check(db.drops[116][728].seen == 1 and db.drops[116][728].loots == 2, "a recip
 M.check(ns.DropShare.EncodePersonal():find("728", 1, true) ~= nil, "and goes into the drop sync string")
 M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 3365)
 window("GameObject-0-4372-0-1-2843-0000000003", { 6330, 2589 }); M.fire("LOOT_OPENED", false, false)
-M.check(db.gather[zone][6330] and db.gather[zone][6330].k == "open" and not db.gather[zone][2589],
-  "Opening a container: only its recipe item is logged, as 'open'")
+local chest = db.treasure.spots["o|2843|Westfall|"]
+M.check(chest and chest.n == 1 and chest.items[6330] == 1, "Opening a container: its recipe item is logged by Treasure.lua")
 local seen = Le.Observed(728)
 M.check(has(seen, "Vendor: Kendor Kabonka (Trade District, Stormwind City) — 200c (limited stock)"), "vendor line with limited stock")
 M.check(has(seen, "Dropped by NPC 116, Westfall: 1 in 2 looted corpses"), "mob line with counts")
-M.check(has(Le.ItemLines(6330), "Found in a container: Westfall (1)"), "container line")
+M.check(has(Le.ItemLines(6330), "Found in: Unnamed container, Westfall (1 of 1 opened)"), "container line")
 M.check(not has(Le.ItemLines(6330), "Source not confirmed yet"), "an observation replaces 'Source not confirmed yet'")
 
 -- 3. Tooltips: the recipe item, and a recipe row in the Materials list.

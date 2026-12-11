@@ -1,4 +1,4 @@
--- Drops.lua: learns which trade goods (and recipe items) each mob drops, from corpses you loot yourself. It only reads the loot window
+-- Drops.lua: learns which trade goods (and recipe items and lockboxes) each mob drops, from corpses you loot yourself. It only reads the loot window
 -- you opened (GetNumLootItems / GetLootSlotType / GetLootSlotInfo / GetLootSlotLink / GetLootSourceInfo); it never
 -- loots, targets or clicks anything. Every client value goes through the secret guards in Compat.lua: if the mob's
 -- GUID or any item in the window is hidden, the whole window is skipped, so a rate is never built from a partial look;
@@ -137,9 +137,9 @@ function L.ReadWindow()
       if kind == SLOT_ITEM and not id then return nil, "hidden item" end
       if id then
         local classID = C.GetItemClass(id)
-        local recipe = ns.Learn and ns.Learn.IsRecipeItem(id)
-        if not classID and not M.byReagent[id] and not recipe then return nil, "hidden item" end
-        if classID == TRADE_GOODS or M.byReagent[id] or recipe then
+        local extra = (ns.Learn and ns.Learn.IsRecipeItem(id)) or (ns.Treasure and ns.Treasure.Lock(id) ~= nil)   -- recipe items, lockboxes
+        if not classID and not M.byReagent[id] and not extra then return nil, "hidden item" end
+        if classID == TRADE_GOODS or M.byReagent[id] or extra then
           for _, g in ipairs(srcs) do corpses[g][id] = true end
         end
       end
@@ -228,7 +228,11 @@ end
 
 function L.OnLootOpened(isFromItem)
   if not db then return 0, "not loaded" end
-  if C.IsSecret(isFromItem) or isFromItem then return 0, "item" end
+  if C.IsSecret(isFromItem) then return 0, "item" end
+  if isFromItem then
+    if ns.Treasure then ns.Treasure.OnItemLoot() end   -- a lockbox, trunk or crate from your bags
+    return 0, "item"
+  end
   if IsFishingLoot then
     local fishing = IsFishingLoot()
     if C.IsSecret(fishing) then return 0, "fishing" end
@@ -241,6 +245,8 @@ function L.OnLootOpened(isFromItem)
   local recent = lastCast and C.Clock() - lastCast.at <= L.GATHER_WINDOW and lastCast.kind
   -- Pick Pocket: the mob is still alive, so leave it unmarked and count its corpse when you kill and loot it.
   if recent == "pickpocket" then return 0, "pick pocket" end
+  local gk = recent == "open" and ns.Zones and ns.Zones.gatherSpells[lastCast.spell or -1]
+  if ns.Treasure and recent ~= "skin" and not gk then ns.Treasure.OnObjectLoot() end   -- a chest or other world object
   local corpses, why = L.ReadWindow()
   if not corpses then
     if why ~= "empty" and why ~= "no loot API" then retire(L.ReadableCorpses(recent)) end
@@ -252,9 +258,7 @@ function L.OnLootOpened(isFromItem)
     -- corpse is only your dead target (no source info), retire it only after a skinning-type cast: after Opening the
     -- window is a chest or node and the target's own loot is still to come.
     if not fromTarget or recent == "skin" then retire(corpses) end
-    local gk = ns.Zones and ns.Zones.gatherSpells[lastCast.spell or -1]
-    if gk and ns.Where then ns.Where.OnGatherLoot(gk)
-    elseif recent == "open" and ns.Where then ns.Where.OnGatherLoot("open") end   -- recipe items found in containers
+    if gk and ns.Where then ns.Where.OnGatherLoot(gk) end
     return 0, "gathering"
   end
   learnTargetName(corpses)

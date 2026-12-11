@@ -1,4 +1,4 @@
--- Nav.lua: the window's four tabs (Materials | Shopping | Seeds | Alts) and their slash commands. The window code
+-- Nav.lua: the window's five tabs (Materials | Shopping | Seeds | Alts | Treasure) and their slash commands. The window code
 -- registers a handler with Nav.RegisterTabHandler(fn(tab)); Nav.ShowTab(tab) records the tab, opens the window and
 -- calls every handler. Until a handler is registered, the slash commands open the Materials window and print a
 -- one-line summary of the tab in chat.
@@ -8,9 +8,9 @@ local N = {}
 ns.Nav = N
 local RM = ns.RM
 
-N.TABS = { "materials", "shopping", "seeds", "alts" }
-N.TITLES = { materials = "Materials", shopping = "Shopping", seeds = "Seeds", alts = "Alts" }
-N.SLASH = { materials = "materials", shop = "shopping", shopping = "shopping", seeds = "seeds", alts = "alts" }
+N.TABS = { "materials", "shopping", "seeds", "alts", "treasure" }
+N.TITLES = { materials = "Materials", shopping = "Shopping", seeds = "Seeds", alts = "Alts", treasure = "Treasure" }
+N.SLASH = { materials = "materials", shop = "shopping", shopping = "shopping", seeds = "seeds", alts = "alts", treasure = "treasure" }
 
 local current = "materials"
 local handlers = {}
@@ -52,6 +52,9 @@ function N.Summary(tab)
     return sum.empty and ns.Seeds.EMPTY or sum.text
   elseif tab == "alts" then
     return ns.Alts.Status()
+  elseif tab == "treasure" then
+    local n, zones = ns.Treasure.Summary()
+    return n == 0 and ns.Treasure.EMPTY or ("Treasure: %d container%s remembered, %d zone%s."):format(n, n == 1 and "" or "s", zones, zones == 1 and "" or "s")
   end
   return nil
 end
