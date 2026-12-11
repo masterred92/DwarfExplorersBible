@@ -35,7 +35,7 @@ local function tooltipFor(id)
   return table.concat(tipLines, "\n")
 end
 
-M.check(D.build == "1.60.1.71139", "data stamped with its client build")
+M.check(D.build == "1.60.1.71346", "data stamped with its client build")
 M.check(#RM.recipes == 2091, "2,091 bundled recipes (2,090 in 1.2.0): " .. #RM.recipes)
 
 -- 1. Herbalism, Skinning and Fishing camp crafts (skill levels after the hotfix).
@@ -187,4 +187,27 @@ M.check(souffle[6889] == 1 and souffle[2678] == 1 and not souffle[10284],
 local bites = reagentsOf(bySpell(1270635))
 M.check(bites[2675] == 1 and bites[2678] == 1 and not bites[10284],
   "Pincer Bites use Mild Spices instead of Simple Flour")
+-- 14. 1.5.1: build 1.60.1.71346 (Dec 9 client with the Hyjal Summit, Barrow Deeps and Onyxia's Lair launch).
+-- Onyxia crafts: Scale of Onyxia feeds the cloak, the breastplate and Refined Scale of Onyxia.
+local cloak, breast = reagentsOf(bySpell(19093)), reagentsOf(bySpell(19106))
+M.check(RM.Name(15410) == "Scale of Onyxia" and cloak[15410] == 1 and cloak[14044] == 1 and cloak[14341] == 1
+    and bySpell(19093).prof == "Leatherworking" and bySpell(19093).skill == 320,
+  "Onyxia Scale Cloak: Scale of Onyxia, Cindercloth Cloak, Rune Thread; Leatherworking 320")
+M.check(breast[8170] == 40 and breast[15410] == 12 and breast[15416] == 60 and breast[14341] == 2,
+  "Onyxia Scale Breastplate: 40 Rugged Leather, 12 Scale of Onyxia, 60 Black Dragonscale, 2 Rune Thread")
+M.check(reagentsOf(bySpell(22430))[15410] == 1 and RM.Name(17967) == "Refined Scale of Onyxia",
+  "Refined Scale of Onyxia is still made from a Scale of Onyxia")
+-- Raid crafting: Malleable Essence of Nature (from disenchanting Hyjal Summit and Barrow Deeps gear).
+local essence = 0
+for _, r in ipairs(RM.recipes) do if reagentsOf(r)[274030] then essence = essence + 1 end end
+M.check(RM.Name(274030) == "Malleable Essence of Nature" and essence >= 97,
+  "Malleable Essence of Nature is a reagent in 97+ recipes: " .. essence)
+local lw = reagentsOf(bySpell(1292920))
+M.check(bySpell(1292920).prof == "Leatherworking" and lw[274030] == 5 and lw[248825] == 24,
+  "A Malleable Essence leather recipe: 5 essences, 24 Fel Leather")
+-- Reagent changes since 71139.
+M.check(reagentsOf(bySpell(1252344))[251291] == 16, "Enriched Thorium Breastplate: 16 Heavy Thorium Bar")
+local stealth = reagentsOf(bySpell(1266940))
+M.check(stealth[15994] == 2 and stealth[16204] == 2 and stealth[15992] == 2 and not stealth[7082],
+  "Stealthman 52: 2 Thorium Widget, 2 Illusion Dust, 2 Dense Blasting Powder")
 M.done("Forever data")

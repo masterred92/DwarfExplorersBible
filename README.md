@@ -1,6 +1,6 @@
 <p align="center"><img src="media/logo.png" alt="Dwarf Explorer's Bible logo" width="200"></p>
 
-# Dwarf Explorer's Bible (WoW: Forever) v1.5.0
+# Dwarf Explorer's Bible (WoW: Forever) v1.5.1
 
 New in 1.5.0: community material drops on first install, credited kills and personal corpse counts.
 
@@ -106,7 +106,7 @@ Put the `DwarfExplorersBible` folder in `World of Warcraft\_forever_\Interface\A
 ## Credits
 - Idea from Kenny's mate, who asked for "the Guide from Terraria, but for WoW, with auction prices".
 - Inspired by the Guide NPC in Terraria (Re-Logic) and the tModLoader Recipe Browser mod's way of showing "what can I make from this". No code from either.
-- Recipe data: WoW: Forever 1.60.1.71139 client tables and server hotfixes via [wago.tools](https://wago.tools); vendor-sold flags from [nexus-devs/wow-classic-items](https://github.com/nexus-devs/wow-classic-items) (MIT).
+- Recipe data: WoW: Forever 1.60.1.71346 client tables and server hotfixes via [wago.tools](https://wago.tools); vendor-sold flags from [nexus-devs/wow-classic-items](https://github.com/nexus-devs/wow-classic-items) (MIT).
 
 ## Licence
 MIT. Written from scratch; no code copied from other addons. Free, no paid features. It doesn't automate anything: it only shows information, only caches AH prices from searches you make yourself, and only reads loot windows you open.

@@ -1,3 +1,7 @@
+## 1.5.1
+
+- Recipe data rebuilt from client build 1.60.1.71346 (the Dec 9 raid launch) plus its server hotfixes: reagent counts updated on 181 recipes, including Stealthman 52 and Enriched Thorium Breastplate; the Onyxia crafts and the Malleable Essence of Nature raid recipes are confirmed current.
+
 ## 1.5.0
 
 - Added Forever community farming sources for 199 crafting materials. Compare drop frequency per opened corpse with personal observations and scroll the full source list.
