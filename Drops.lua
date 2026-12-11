@@ -100,8 +100,9 @@ local function slotSources(slot)
       out[#out + 1] = guid
     end
     if #out > 0 then return out end
+    return false
   end
-  -- Client without GetLootSourceInfo (or no answer): the dead mob you're targeting.
+  -- Legacy client without GetLootSourceInfo: the dead mob you're targeting.
   fromTarget = true
   local dead = UnitIsDead and C.Safe(UnitIsDead("target"))
   local guid = UnitGUID and UnitGUID("target")
@@ -163,7 +164,7 @@ function L.ReadableCorpses(recent)
       end
     end
   end
-  if next(out) == nil and recent ~= "open" then
+  if next(out) == nil and not GetLootSourceInfo and recent ~= "open" then
     local guid = UnitGUID and str(UnitGUID("target"))
     if guid and UnitIsDead and C.Safe(UnitIsDead("target")) == true and L.CreatureID(guid) then out[guid] = true end
   end
@@ -229,7 +230,8 @@ end
 -- Records one loot window (drops, fishing, treasure, gathering) from the snapshot Loot.lua is holding.
 local function record(isFromItem)
   if C.IsSecret(isFromItem) then return 0, "item" end
-  if isFromItem then
+  local source = ns.Fishing and ns.Fishing.SourceGUID()
+  if isFromItem or (type(source) == "string" and source:match("^Item%-")) then
     if ns.Treasure then ns.Treasure.OnItemLoot() end   -- a lockbox, trunk or crate from your bags
     return 0, "item"
   end
@@ -237,8 +239,7 @@ local function record(isFromItem)
   if C.IsSecret(fishing) then return 0, "fishing" end
   if not fishing and ns.Fishing and ns.Fishing.FromBobber() then fishing = true end   -- the flag missed it, the bobber didn't
   if fishing then
-    if ns.Where then ns.Where.OnGatherLoot("fish") end
-    if ns.Fishing then ns.Fishing.OnLoot() end
+    if ns.Fishing and ns.Fishing.OnLoot() and ns.Where then ns.Where.OnGatherLoot("fish") end
     return 0, "fishing"
   end
   local recent = lastCast and C.Clock() - lastCast.at <= L.GATHER_WINDOW and lastCast.kind
@@ -376,6 +377,36 @@ function L.SameSender(a, b)
   return false
 end
 
+-- Receiver-approved aliases only. A public source id is not proof of account ownership.
+function L.TrustedSender(sid, sender)
+  if not db or not sender then return false end
+  for _, shares in ipairs({ db.dropShares, db.sightShares or {} }) do
+    local entry = shares[sid]
+    if entry and entry.aliases and entry.aliases[sender] then return true end
+  end
+  return false
+end
+function L.TrustSender(sid, sender)
+  if not db or type(sid) ~= "string" or sid == L.SourceId() or type(sender) ~= "string" or not sender:match("^[^%-]+%-.+$") then return false end
+  local norm = L.NormalizeSender(sender)
+  if not norm or not norm:match("^[^%-]+%-.+$") then return false end
+  local entries = { db.dropShares[sid] or false, (db.sightShares or {})[sid] or false }
+  local found = false
+  for _, entry in ipairs(entries) do
+    if entry then
+      found = true
+      local n = 0
+      for _ in pairs(entry.aliases or {}) do n = n + 1 end
+      if n >= 8 and not (entry.aliases and entry.aliases[norm]) then return false end
+    end
+  end
+  if not found then return false end
+  for _, entry in ipairs(entries) do
+    if entry then entry.aliases = entry.aliases or {}; entry.aliases[norm] = true end
+  end
+  return true
+end
+
 local function shareCount()
   local n = 0
   for _ in pairs(db and db.dropShares or {}) do n = n + 1 end
@@ -405,10 +436,14 @@ function L.ApplyShare(sourceId, snap, hash, sender)
   if sourceId == db.dropShareId then return false, "own" end
   if type(snap) ~= "table" then return false, "empty" end
   local existing = db.dropShares[sourceId]
-  if existing and hash and existing.hash == hash then return true, "same" end
   local norm = sender and L.NormalizeSender(sender)
-  if norm and existing and existing.sender and not L.SameSender(existing.sender, norm) then
+  if norm and existing and existing.sender and not L.SameSender(existing.sender, norm) and not L.TrustedSender(sourceId, norm) then
     return false, "sender"
+  end
+  if existing and hash and existing.hash == hash then
+    existing.at = C.Now()
+    if norm and not existing.sender then existing.sender = norm end
+    return true, "same"
   end
   if not existing then pruneShares() end
   local kills, drops, names = {}, {}, {}
@@ -417,6 +452,7 @@ function L.ApplyShare(sourceId, snap, hash, sender)
     hash = hash, kills = kills, drops = drops, names = names,
     at = (C.Now and C.Now()) or (C.Clock and C.Clock()) or 0,
     sender = (existing and existing.sender) or norm,
+    aliases = existing and existing.aliases,
   }
   invalidateCombined()
   return true, existing and "replaced" or "added"

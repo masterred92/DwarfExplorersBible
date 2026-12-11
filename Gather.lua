@@ -39,11 +39,17 @@ end
 
 -- Your current Herbalism or Mining skill (kind "herb" / "ore"), or nil when you don't have it.
 function G.MySkill(kind)
-  if not (GetProfessions and GetProfessionInfo) then return nil end
-  local list = { GetProfessions() }
+  local function remembered()
+    return ns.RM and ns.RM.Skill and C.SafeNumber(ns.RM.Skill(G.PROF[kind])) or nil
+  end
+  if not (GetProfessions and GetProfessionInfo) then return remembered() end
+  local ok, a, b, c, d, e = pcall(GetProfessions)
+  if not ok then return remembered() end
+  local list = { a, b, c, d, e }
   for i = 1, 5 do
-    if list[i] then
-      local _, _, rank, _, _, _, line = GetProfessionInfo(list[i])
+    if C.SafeNumber(list[i]) then
+      local valid, _, _, rank, _, _, _, line = pcall(GetProfessionInfo, list[i])
+      if not valid then return remembered() end
       if C.SafeNumber(line) == G.SKILL_LINE[kind] then return C.SafeNumber(rank) end
     end
   end
@@ -147,7 +153,14 @@ function G.Best()
         if a.zones[1].cost ~= b.zones[1].cost then return a.zones[1].cost < b.zones[1].cost end
         return a.item < b.item
       end)
-      for i = #rows, G.MAX_NODES + 1, -1 do rows[i] = nil end
+      local unique, seen = {}, {}
+      for _, row in ipairs(rows) do
+        if not seen[row.name] and #unique < G.MAX_NODES then
+          seen[row.name] = true
+          unique[#unique + 1] = row
+        end
+      end
+      rows = unique
       out[#out + 1] = { prof = G.PROF[kind], skill = skill, rows = rows }
     end
   end

@@ -144,7 +144,7 @@ M.check(oily.n == n0 + 1 and oily.items[6291] >= 1, "a bobber window is a fishin
 M.fire("LOOT_CLOSED")
 
 -- 9b. No source at all, and the flag only turns true by LOOT_OPENED.
-M.advance(5)
+M.advance(5); pointAtPool()
 loot = { { kind = 1, link = link(6303), sources = {} } }; fishing = false; M.fire("LOOT_READY", true); fishing = true; loot = {}
 M.fire("LOOT_OPENED", true, false)
 fishing = false
@@ -161,7 +161,7 @@ M.check(oily.n == n0 + 3, "an emptied window is counted once from the loot messa
 M.fire("UNIT_SPELLCAST_CHANNEL_STOP")
 
 -- 9d. The window path and the messages for the same catch are one catch.
-M.advance(10); M.fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-10", 7620)
+M.advance(10); pointAtPool(); M.fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-10", 7620)
 fast(BOBBER, { 6291 })
 lootMsg(6291); M.advance(F.GROUP_GAP + 0.5)
 M.check(oily.n == n0 + 4, "a catch the window recorded is not counted again from its loot message")
@@ -181,5 +181,53 @@ lootMsg(6291); M.advance(F.GROUP_GAP + 0.5)
 M.check(db.fishing.spots["Westfall|Open water"] and db.fishing.spots["Westfall|Open water"].n == 1, "no pool known: Open water, <zone>")
 M.fire("UNIT_SPELLCAST_CHANNEL_STOP")
 M.check(#F.TraceLines() > 3 and has(F.TraceLines(), "loot messages recorded at Open water"), "/deb fishlog has the trail")
+
+-- 1.8.1: two READY events, second after another addon emptied the window.
+M.fire("LOOT_CLOSED"); M.advance(61)
+local repeatGUID = "GameObject-0-4372-0-1-2843-00000000F1"
+local beforeN = s.n
+window(repeatGUID, { 2589 }); M.fire("LOOT_READY", true)
+loot = {}; M.fire("LOOT_READY", true); M.fire("LOOT_OPENED", true, false)
+M.check(s.n == beforeN + 1, "repeated READY preserves original full observation")
+M.fire("LOOT_CLOSED")
+-- An item GUID preserves bag context even when OPENED was missed.
+M.advance(61); guidItem = 4634
+local beforeBox = box.n
+window("Item-4372-0-4000000000A1B2FF", { 3818 }); M.fire("LOOT_READY", true)
+loot = {}; M.fire("LOOT_CLOSED")
+M.check(box.n == beforeBox + 1, "closed fallback retains item GUID context")
+-- No valid contents must not increment denominator.
+M.advance(61); loot = {}; M.fire("LOOT_OPENED", false, true)
+M.check(box.n == beforeBox + 1, "empty item observation does not count")
+M.fire("LOOT_CLOSED"); M.advance(61)
+guidItem = nil; hooks.UseContainerItem(0, 2)
+window("Item-4372-0-4000000000A1B2D1", { 3818 }); M.fire("LOOT_OPENED", false, true)
+local trunk = db.treasure.spots["i|21228||"]
+local trunkCount = trunk.n
+M.fire("LOOT_CLOSED")
+window("Item-4372-0-4000000000A1B2D2", { 3818 }); M.fire("LOOT_OPENED", false, true)
+M.check(trunk.n == trunkCount, "pending bag attribution is single use")
+M.fire("LOOT_CLOSED"); M.advance(61)
+zone = "Westfall"; pointAtPool()
+M.fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-location", 7620)
+local priorFish = oily.n
+lootMsg(6291); zone = "Duskwood"
+M.advance(F.GROUP_GAP + 0.5)
+M.check(oily.n == priorFish + 1, "fallback retains location at receipt")
+M.fire("UNIT_SPELLCAST_CHANNEL_STOP")
+
+-- Consecutive casts within one timer gap must not combine or reuse a pool hint.
+M.advance(61); zone = "Westfall"; pointAtPool()
+local open = db.fishing.spots["Westfall|Open water"]
+local poolN, openN = oily.n, open.n
+M.fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-A", 7620)
+lootMsg(6291)
+M.advance(0.2)
+M.fire("UNIT_SPELLCAST_CHANNEL_STOP")
+M.fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-B", 7620)
+lootMsg(6303)
+M.advance(F.GROUP_GAP + 0.5)
+M.check(oily.n == poolN + 1 and open.n == openN + 1, "each cast has its own buffer and pool hint")
+M.fire("UNIT_SPELLCAST_CHANNEL_STOP")
 
 M.done("LOOT_READY snapshot (1.8.0)")

@@ -119,4 +119,17 @@ G.Print(out)
 M.check(printed[1]:find("no Herbalism or Mining", 1, true), "/deb gather without gathering professions says so")
 SlashCmdList.KENNYDWARFEXPLORERSBIBLE("gather")
 
+-- 1.8.1: recommendations are unique and unavailable API is handled safely.
+GetProfessions = function() return 1, 2 end
+for _, p in ipairs(G.Best()) do
+  local unique = {}
+  for _, row in ipairs(p.rows) do
+    M.check(not unique[row.name], "one recommendation per node")
+    unique[row.name] = true
+  end
+end
+GetProfessions = function() error("unavailable") end
+local skillOK = pcall(G.MySkill, "herb")
+M.check(skillOK, "unavailable profession API does not throw")
+
 M.done("Gathering routes (1.8.0)")

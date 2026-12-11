@@ -84,14 +84,15 @@ function T.OnObjectLoot()
   local entry = guid and F.ObjectID(guid)
   if not entry or entry == F.BOBBER then return false end
   local items = F.ReadItems()
-  if not items then return false end
+  if not items or next(items) == nil then return false end
   local now = C.Clock() or 0
   if seen[guid] and now - seen[guid] < T.OBJECT_REPEAT then return false end
   for g, at in pairs(seen) do if now - at >= T.OBJECT_REPEAT then seen[g] = nil end end
-  seen[guid] = now
   local zone, sub = ns.Where.PlayerZone()
   if not zone then return false end
-  return T.Record("o", entry, zone, sub or "", items)
+  local ok = T.Record("o", entry, zone, sub or "", items)
+  if ok then seen[guid] = now end
+  return ok
 end
 
 -- The bag item whose loot window is open: from its item GUID, else the last bag item you used a moment ago.
@@ -110,8 +111,9 @@ end
 function T.OnItemLoot()
   if not (db and ns.Fishing) then return false end
   local items = ns.Fishing.ReadItems()
-  local id = items and openedItem()
-  if not id then return false end
+  local id = openedItem()
+  lastUse = nil
+  if not id or not items or next(items) == nil then return false end
   return T.Record("i", id, "", "", items)
 end
 
@@ -255,7 +257,7 @@ f:SetScript("OnEvent", function()
     hooksecurefunc(C_Container, "UseContainerItem", function(bag, slot)
       local ok, id = pcall(C_Container.GetContainerItemID, bag, slot)
       id = ok and C.SafeNumber(id)
-      if id then lastUse = { id = id, at = C.Clock() or 0 } end
+      lastUse = id and T.Lock(id) ~= nil and { id = id, at = C.Clock() or 0 } or nil
     end)
   end
 end)

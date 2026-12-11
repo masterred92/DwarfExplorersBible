@@ -177,4 +177,36 @@ SD.Apply("r170host", { vendors = {}, gather = { { id = 2447, k = "herb", zone = 
 M.check(db.sightShares["r170host"].realm == nil, "a source also heard from your party stops counting as a realm source")
 M.check(R.Status():find("realm source", 1, true) ~= nil, "status mentions the realm sources")
 
+-- 1.8.1: a reduced realm copy cannot erase full data and heartbeat refreshes age.
+local full = { vendors = {}, gather = { { id = 2447, k = "herb", zone = "Westfall", n = 2 }, { id = 765, k = "herb", zone = "Westfall", n = 1 } }, mobs = {}, fish = {}, treasure = {} }
+local small = { vendors = {}, gather = { full.gather[1] }, mobs = {}, fish = {}, treasure = {} }
+SD.Apply("fullmaint01", full, "11112222", "Owner-TestRealm", false)
+M.now = M.now + 20
+SD.Apply("fullmaint01", small, "33334444", "Owner-TestRealm", true)
+M.check(#db.sightShares.fullmaint01.gather == 2, "realm cannot erase full data")
+local oldAt = db.sightShares.fullmaint01.at
+M.now = M.now + 20
+SD.Apply("fullmaint01", full, "11112222", "Owner-TestRealm", false)
+M.check(db.sightShares.fullmaint01.at > oldAt, "unchanged validated source refreshes age")
+local badSender = SD.Apply("fullmaint01", full, "11112222", "Other-TestRealm", false)
+M.check(not badSender, "same hash does not bypass sender check")
+deliver(payloadFrom("fakechan01", 2447), "Other-TestRealm", "NotDEBShare")
+M.check(not db.sightShares.fakechan01, "channel name must match exactly")
+
+-- Realm observations update overlapping monotone counts without deleting full records.
+small.gather[1] = { id = 2447, k = "herb", zone = "Westfall", n = 5 }
+SD.Apply("fullmaint01", small, "55556666", "Owner-TestRealm", true)
+M.check(#db.sightShares.fullmaint01.gather == 2 and db.sightShares.fullmaint01.gather[1].n == 5, "realm updates overlapping count without erasing full row")
+M.check(not SD.Apply("fullmaint01", full, "77778888", "Alt-TestRealm", false), "an unknown character cannot claim a source")
+M.check(ns.Drops.TrustSender("fullmaint01", "Alt-TestRealm"), "receiver explicitly trusts an alt for an existing source")
+M.check(SD.Apply("fullmaint01", full, "99990000", "Alt-TestRealm", false), "trusted alt can replace account snapshot")
+M.check(SD.Apply("fullmaint01", full, "99990001", "Owner-TestRealm", false), "original sender remains trusted")
+M.check(not SD.Apply("fullmaint01", full, "99990002", "Stranger-TestRealm", false), "unapproved sender still rejected")
+M.check(not ns.Drops.TrustSender("nosuchsource", "Alt-TestRealm"), "cannot trust an unknown source")
+local drops = { kills = { [116] = 1 }, drops = { [116] = { [2589] = { seen = 1, loots = 1 } } }, names = {} }
+M.check(ns.Drops.ApplyShare("fullmaint01", drops, "12345678", "Owner-TestRealm"), "drop snapshot from original sender")
+M.check(ns.Drops.ApplyShare("fullmaint01", drops, "12345679", "Alt-TestRealm"), "trusted alt can update drop snapshot too")
+M.check(not ns.Drops.ApplyShare("fullmaint01", drops, "12345680", "Stranger-TestRealm"), "untrusted drop sender is rejected")
+M.check(db.dropShares.fullmaint01.kills[116] == 1, "alt does not duplicate cumulative drop counts")
+
 M.done("Realm sharing (1.8.0)")

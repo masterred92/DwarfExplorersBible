@@ -121,9 +121,10 @@ M.advance(5); window("GameObject-0-4372-0-1-999999-00000000CC", { 6303 }); M.fir
 M.check(db.fishing.spots["Westfall|Fishing pool"].n == 1, "a pool DEB hasn't named yet")
 postCalls[4](GameTooltip, { guid = "GameObject-0-4372-0-1-180683-00000000EF", lines = { { leftText = "Firefin Snapper School" } } })
 M.advance(5); window("GameObject-0-4372-0-1-999998-00000000CD", { 6303 }); M.fire("LOOT_OPENED", false, false)
-M.check(db.fishing.spots["Westfall|Firefin Snapper School"].n == 2 and db.fishing.objNames[999998] == "Firefin Snapper School", "an unnamed pool takes the name of the pool you pointed at, and keeps it")
+M.check(db.fishing.spots["Westfall|Firefin Snapper School"].n == 2 and db.fishing.objNames[999998] == nil, "an unnamed pool uses the recent hover without storing an unverified object name")
+postCalls[4](GameTooltip, { guid = "GameObject-0-4372-0-1-180683-00000000EF", lines = { { leftText = "Firefin Snapper School" } } })
 M.advance(5); window("GameObject-0-4372-0-1-999998-00000000CE", { 6303 }); M.fire("LOOT_OPENED", false, false)
-M.check(db.fishing.spots["Westfall|Firefin Snapper School"].n == 3, "and its next catch needs no hover")
+M.check(db.fishing.spots["Westfall|Firefin Snapper School"].n == 3 and db.fishing.objNames[999998] == nil, "a recent hover is still usable but does not persist a guessed name")
 fishing = false
 local rows = F.CatchesOf(6303)
 M.check(rows[1].spot == "Oily Blackmouth School" and rows[1].pct == 25 and F.Text(rows[1]) == "Oily Blackmouth School, Westfall: 25% of 20 catches",
@@ -168,7 +169,7 @@ rawset(fake, "GetItem", function() return nil end)
 local realTip = GameTooltip
 GameTooltip = fake
 GameTooltipTextLeft1 = { GetText = function() return "Oily Blackmouth School" end }
-M.check(F.CheckTooltip(fake) and has(fakeLines, "Catches here"), "fallback: an object tooltip the data hook missed gets the lines")
+M.check(F.CheckTooltip(fake) and has(fakeLines, "Catches here") and F.HoveredPool() == "Oily Blackmouth School", "fallback also remembers the hovered pool")
 M.check(not F.CheckTooltip(fake), "and only once")
 rawset(fake, "GetItem", function() return 6291 end)
 fakeLines = {}; M.fire("UPDATE_MOUSEOVER_UNIT")

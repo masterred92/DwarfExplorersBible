@@ -279,14 +279,79 @@ function SD.RealmSources()
 end
 
 -- Replace this source's sightings. Returns ok, kind ("added"/"replaced"/"same"/"own"/"sender"/"empty").
+-- A realm snapshot is capped. Missing fields are not evidence of absence.
+local function mergeRealm(existing, snap)
+  local changed = false
+  local function mergeRows(dst, src, cap, key, update)
+    local by = {}
+    for i, row in ipairs(dst) do by[key(row)] = i end
+    for _, row in ipairs(src or {}) do
+      local k = key(row)
+      local i = by[k]
+      if not i and #dst < cap then
+        dst[#dst + 1] = row; by[k] = #dst; changed = true
+      elseif i and update(dst[i], row) then dst[i] = row; changed = true end
+    end
+  end
+  local function higher(old, new) return new.n > old.n end
+  local function complete(old, new)
+    if new.n < old.n then return false end
+    local better = new.n > old.n
+    for id, count in pairs(old.items) do
+      if not new.items[id] or new.items[id] < count then return false end
+    end
+    for id, count in pairs(new.items) do if count > (old.items[id] or 0) then better = true end end
+    return better
+  end
+  mergeRows(existing.gather, snap.gather, SD.MAX_GATHER, function(r) return r.zone .. "|" .. r.id end,
+    function(a, b) return a.k == b.k and higher(a, b) end)
+  mergeRows(existing.fish, snap.fish, SD.MAX_FISH, function(r) return r.zone .. "|" .. r.spot end, complete)
+  mergeRows(existing.treasure, snap.treasure, SD.MAX_TREASURE,
+    function(r) return r.kind .. "|" .. r.id .. "|" .. r.zone .. "|" .. r.sub end, complete)
+  local count = 0
+  for _ in pairs(existing.mobs) do count = count + 1 end
+  for cid, zones in pairs(snap.mobs or {}) do
+    local dst = existing.mobs[cid]
+    if not dst and count < SD.MAX_MOBS then dst = {}; existing.mobs[cid] = dst; count = count + 1; changed = true end
+    if dst then
+      local n = 0
+      for _ in pairs(dst) do n = n + 1 end
+      for zone, kills in pairs(zones) do
+        if dst[zone] and kills > dst[zone] then dst[zone] = kills; changed = true
+        elseif not dst[zone] and n < SD.MAX_MOB_ZONES then dst[zone] = kills; n = n + 1; changed = true end
+      end
+    end
+  end
+  -- Vendor prices lack a wire timestamp; retain existing prices, add only new vendors.
+  for _, v in ipairs(snap.vendors or {}) do v.t = C.Now() end
+  mergeRows(existing.vendors, snap.vendors, SD.MAX_VENDORS,
+    function(r) return r.npc .. "|" .. r.zone .. "|" .. (r.subzone or "") end, function() return false end)
+  return changed
+end
+
 function SD.Apply(sid, snap, hash, sender, realm)
   if not db then return false, "not loaded" end
   if type(sid) ~= "string" or sid == "" or type(snap) ~= "table" then return false, "empty" end
   if Dr and sid == Dr.SourceId() then return false, "own" end
   local existing = db.sightShares[sid]
-  if existing and hash and existing.hash == hash then return true, "same" end
   local norm = sender and Dr.NormalizeSender(sender)
-  if norm and existing and existing.sender and not Dr.SameSender(existing.sender, norm) then return false, "sender" end
+  if norm and existing and existing.sender and not Dr.SameSender(existing.sender, norm) and not Dr.TrustedSender(sid, norm) then return false, "sender" end
+  if existing and realm == true and existing.realm ~= true then
+    existing.at = C.Now()
+    if norm and not existing.sender then existing.sender = norm end
+    if hash and existing.realmHash == hash then return true, "same" end
+    existing.fish, existing.treasure = existing.fish or {}, existing.treasure or {}
+    existing.gather, existing.mobs, existing.vendors = existing.gather or {}, existing.mobs or {}, existing.vendors or {}
+    local changed = mergeRealm(existing, snap)
+    existing.realmHash = hash
+    if changed and ns.Cache then ns.Cache.Bump() end
+    return true, changed and "replaced" or "same"
+  end
+  if existing and hash and existing.hash == hash and not (existing.realm == true and realm ~= true) then
+    existing.at = C.Now()
+    if norm and not existing.sender then existing.sender = norm end
+    return true, "same"
+  end
   -- A source stays a realm source only while nothing but the realm channel has sent it; a party or guild copy upgrades it.
   local isRealm = realm == true and (existing == nil or existing.realm == true)
   if not existing or (existing.realm == true and not isRealm) then pruneSources(isRealm) end
@@ -294,7 +359,7 @@ function SD.Apply(sid, snap, hash, sender, realm)
   for _, v in ipairs(snap.vendors) do v.t = now end
   db.sightShares[sid] = { hash = hash, sender = (existing and existing.sender) or norm, at = now,
     vendors = snap.vendors, gather = snap.gather, mobs = snap.mobs, fish = snap.fish, treasure = snap.treasure,
-    realm = isRealm or nil }
+    realm = isRealm or nil, aliases = existing and existing.aliases }
   if ns.Cache then ns.Cache.Bump() end
   return true, existing and "replaced" or "added"
 end
