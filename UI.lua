@@ -554,6 +554,7 @@ function M.Refresh()
   win.empty:SetText(M.EmptyText() or ""); win.empty:SetShown(M.EmptyText() ~= nil)
   win.foot:SetText(("Estimates after %d%% AH cut. Prices: %s."):format(
     math.floor((s.ahCut or 0.05) * 100 + 0.5), table.concat(ns.Prices.Installed(), ", ")))
+  M.RefreshShare()
   refreshCard(); refreshRows(); refreshChain(); refreshDrops()
 end
 
@@ -1165,7 +1166,14 @@ local function build()
   key:SetText(KEYS.materials)
   win.key = key
   win.foot = fontString(win, "GameFontDisable", 14, -Y.footNote)
-  win.foot:SetWidth(W - 28); win.foot:SetWordWrap(false); win.foot:SetJustifyH("LEFT"); setColor(win.foot, MIST)
+  win.foot:SetWidth(W - 28 - 190); win.foot:SetWordWrap(false); win.foot:SetJustifyH("LEFT"); setColor(win.foot, MIST)
+  -- Realm-wide sharing (RealmShare.lua): on by default, this box and /deb share on|off switch it.
+  local share = CreateFrame("CheckButton", nil, win, "UICheckButtonTemplate")
+  share:SetSize(20, 20); share:SetPoint("TOPRIGHT", -176, -(Y.footNote - 5))
+  if isTable(share.Text) then share.Text:SetFontObject("GameFontDisable"); share.Text:SetText("Share sightings realm-wide") end
+  share:SetScript("OnClick", function(b) ns.RealmShare.SetEnabled(b:GetChecked() == true) end)
+  tip(share, { "Share sightings realm-wide", "Sends your gathering, vendor, fishing and container sightings to other Bible users on your realm through a hidden channel, and receives theirs. Never in combat or instances; a few messages a minute. /deb share on|off." })
+  win.shareBox = share
   -- The mouse wheel scrolls whichever list the current tab shows.
   win:EnableMouseWheel(true)
   win:SetScript("OnMouseWheel", function(_, delta)
@@ -1196,6 +1204,13 @@ function M.RefreshTab(tab)
   local s = M.Settings()
   win.foot:SetText(("Estimates after %d%% AH cut. Prices: %s."):format(
     math.floor(((s and s.ahCut) or 0.05) * 100 + 0.5), table.concat(ns.Prices.Installed(), ", ")))
+  M.RefreshShare()
+end
+
+-- Keeps the realm sharing box in step with the setting (RealmShare.SetEnabled calls it).
+function M.RefreshShare()
+  local s = M.Settings()
+  if win and win.shareBox and s then win.shareBox:SetChecked(s.realmShare ~= false) end
 end
 
 function M.RefreshCurrent()

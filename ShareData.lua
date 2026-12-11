@@ -15,6 +15,7 @@ ns.ShareData = SD
 
 SD.PREFIX = "DEBDATA"
 SD.MAX_SOURCES = 30
+SD.MAX_REALM_SOURCES = 150   -- realm-wide senders (RealmShare.lua), kept apart from party and guild sources
 SD.MAX_VENDORS = 30
 SD.MAX_GOODS = 40
 SD.MAX_GATHER = 300
@@ -259,17 +260,26 @@ function SD.Decode(text)
   return snap, sid, hash, nil
 end
 
-local function pruneSources()
+-- Makes room for one more source of this kind (realm senders or party/guild/imports), dropping its oldest first.
+local function pruneSources(realm)
   local n, oldest, at = 0, nil, nil
   for sid, sh in pairs(db.sightShares) do
-    n = n + 1
-    if not oldest or (sh.at or 0) < at then oldest, at = sid, sh.at or 0 end
+    if (sh.realm == true) == (realm == true) then
+      n = n + 1
+      if not oldest or (sh.at or 0) < at then oldest, at = sid, sh.at or 0 end
+    end
   end
-  if n >= SD.MAX_SOURCES and oldest then db.sightShares[oldest] = nil; return pruneSources() end
+  if n >= (realm and SD.MAX_REALM_SOURCES or SD.MAX_SOURCES) and oldest then db.sightShares[oldest] = nil; return pruneSources(realm) end
+end
+
+function SD.RealmSources()
+  local n = 0
+  for _, sh in pairs(db and db.sightShares or {}) do if sh.realm == true then n = n + 1 end end
+  return n
 end
 
 -- Replace this source's sightings. Returns ok, kind ("added"/"replaced"/"same"/"own"/"sender"/"empty").
-function SD.Apply(sid, snap, hash, sender)
+function SD.Apply(sid, snap, hash, sender, realm)
   if not db then return false, "not loaded" end
   if type(sid) ~= "string" or sid == "" or type(snap) ~= "table" then return false, "empty" end
   if Dr and sid == Dr.SourceId() then return false, "own" end
@@ -277,22 +287,25 @@ function SD.Apply(sid, snap, hash, sender)
   if existing and hash and existing.hash == hash then return true, "same" end
   local norm = sender and Dr.NormalizeSender(sender)
   if norm and existing and existing.sender and not Dr.SameSender(existing.sender, norm) then return false, "sender" end
-  if not existing then pruneSources() end
+  -- A source stays a realm source only while nothing but the realm channel has sent it; a party or guild copy upgrades it.
+  local isRealm = realm == true and (existing == nil or existing.realm == true)
+  if not existing or (existing.realm == true and not isRealm) then pruneSources(isRealm) end
   local now = C.Now()
   for _, v in ipairs(snap.vendors) do v.t = now end
   db.sightShares[sid] = { hash = hash, sender = (existing and existing.sender) or norm, at = now,
-    vendors = snap.vendors, gather = snap.gather, mobs = snap.mobs, fish = snap.fish, treasure = snap.treasure }
+    vendors = snap.vendors, gather = snap.gather, mobs = snap.mobs, fish = snap.fish, treasure = snap.treasure,
+    realm = isRealm or nil }
   if ns.Cache then ns.Cache.Bump() end
   return true, existing and "replaced" or "added"
 end
 
-function SD.Import(text, silent, sender)
+function SD.Import(text, silent, sender, realm)
   local snap, sid, hash, err = SD.Decode(text)
   if not snap then
     if not silent then Core.Print(err == "empty" and "paste a sightings string first." or "couldn't read that sightings string.") end
     return false, err or "malformed"
   end
-  local ok, kind = SD.Apply(sid, snap, hash, sender)
+  local ok, kind = SD.Apply(sid, snap, hash, sender, realm)
   if not silent then
     if kind == "own" then Core.Print("those are your own sightings; nothing changed.")
     elseif kind == "sender" then Core.Print("that sightings id is already tied to another player.")

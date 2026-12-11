@@ -39,6 +39,7 @@ DropReference.lua
 Drops.lua
 DropShare.lua
 ShareData.lua
+RealmShare.lua
 UI.lua
 UITabs.lua
 Broker.lua

@@ -10,7 +10,7 @@ local SCHEMA = 4
 -- filter* are the window's "Show only" boxes, remembered between sessions; only "My professions" starts ticked.
 -- filterMakeNow = "Make now" (craftable from your bags + bank; makeNowAlts adds what your alts hold).
 -- bestSkillUp sorts orange > yellow > green, cheapest per skill point.
-local DEFAULTS = { sources = table.concat(P.DEFAULT_ORDER, ","), tooltip = true, altClick = true, ahCut = 0.05, chainDepth = 3,
+local DEFAULTS = { sources = table.concat(P.DEFAULT_ORDER, ","), tooltip = true, altClick = true, realmShare = true, ahCut = 0.05, chainDepth = 3,
   filterKnown = false, filterMine = true, filterPriced = false, filterMakeNow = false, makeNowAlts = false, bestSkillUp = false, nativeProfit = false }
 local db, settings, char, charKey
 M.byReagent, M.byProduct, M.recipes, M.byCamp = {}, {}, {}, {}
@@ -807,6 +807,11 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
   local Nav = ns.Nav
   if lc == "" then if M.Toggle then M.Toggle() end
   elseif Nav and Nav.SLASH[lc] then Nav.Slash(lc, arg)
+  elseif lc == "share" then
+    local a = arg:lower()
+    if a == "on" or a == "off" then ns.RealmShare.SetEnabled(a == "on") end
+    if a == "" or a == "status" or a == "on" or a == "off" then Core.Print(ns.RealmShare.Status())
+    else Core.Print("usage: /deb share on|off") end
   elseif lc == "gather" then ns.Gather.Print(Core.Print)
   elseif lc == "sources" then
     Core.Print("price order: " .. table.concat(P.Order(settings.sources), " > ") .. ". Installed: " .. table.concat(P.Installed(), ", "))
@@ -862,7 +867,7 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
       "shared drop sources: " .. M.CountKeys(db.dropShares), "order " .. settings.sources,
       "characters " .. M.CountKeys(db.alts), "vendors " .. M.CountKeys(db.vendors.list), "shopping " .. M.CountKeys(db.shopping.items) })
   elseif lc == "help" then
-    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | treasure | gather | sources | prefer <id> | order a,b,c | tooltip | altclick | nativeprofit | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
+    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | treasure | gather | share on|off | sources | prefer <id> | order a,b,c | tooltip | altclick | nativeprofit | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
     Core.Print("source ids: pricelog, auctionator, tsm, auctioneer, scan, baseline (always last)")
   else
     local id = M.ParseItem(msg)

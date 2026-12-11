@@ -15,6 +15,7 @@ S.DATA_GAP = 15
 S.PUSH_GAP = 15
 S.QUERY_GAP = 30
 S.ASSEMBLE_TTL = 30
+S.MAX_ASSEMBLIES = 300   -- payloads being put together at once (realm senders could otherwise fill memory)
 S.ALLOWED_CHANNELS = { PARTY = true, RAID = true, GUILD = true, INSTANCE_CHAT = true }
 S.RESULT_SUCCESS, S.RESULT_THROTTLE, S.RESULT_CHANNEL_THROTTLE, S.RESULT_LOCKDOWN = 0, 3, 8, 11
 
@@ -355,6 +356,9 @@ function S.Assemble(sender, hash, i, n, data, done, prefix)
   local key = (prefix or S.PREFIX) .. ":" .. sender .. ":" .. hash
   local rec = assembling[key]
   if not rec or rec.n ~= n then
+    local open = 0
+    for _ in pairs(assembling) do open = open + 1 end
+    if open >= S.MAX_ASSEMBLIES and not rec then return end
     rec = { hash = hash, n = n, parts = {}, at = C.Clock(), count = 0 }
     assembling[key] = rec
   end
