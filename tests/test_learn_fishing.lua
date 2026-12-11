@@ -111,10 +111,19 @@ end
 M.fire("LOOT_OPENED", false, false)   -- the same window again within a second: not a new catch
 local s = db.fishing.spots["Westfall|Oily Blackmouth School"]
 M.check(s and s.n == 20 and s.items[6291] == 20 and s.items[6303] == 5, "20 pool catches counted once each")
+postCalls[4](GameTooltip, { guid = "GameObject-0-4372-0-1-180683-00000000EE", lines = { { leftText = "Firefin Snapper School" } } })
 M.advance(5); window(BOBBER, { 6291 }); M.fire("LOOT_OPENED", false, false)
-M.check(db.fishing.spots["Westfall|Open water"].n == 1, "bobber loot is open water")
+M.check(db.fishing.spots["Westfall|Firefin Snapper School"] and db.fishing.spots["Westfall|Firefin Snapper School"].n == 1 and db.fishing.spots["Westfall|Open water"] == nil,
+  "bobber loot goes to the pool you last pointed at in this zone (the client doesn't name the pool)")
+M.advance(F.HOVER_TTL + 1); window(BOBBER, { 6291 }); M.fire("LOOT_OPENED", false, false)
+M.check(db.fishing.spots["Westfall|Open water"].n == 1, "bobber loot with no pool pointed at lately is open water")
 M.advance(5); window("GameObject-0-4372-0-1-999999-00000000CC", { 6303 }); M.fire("LOOT_OPENED", false, false)
 M.check(db.fishing.spots["Westfall|Fishing pool"].n == 1, "a pool DEB hasn't named yet")
+postCalls[4](GameTooltip, { guid = "GameObject-0-4372-0-1-180683-00000000EF", lines = { { leftText = "Firefin Snapper School" } } })
+M.advance(5); window("GameObject-0-4372-0-1-999998-00000000CD", { 6303 }); M.fire("LOOT_OPENED", false, false)
+M.check(db.fishing.spots["Westfall|Firefin Snapper School"].n == 2 and db.fishing.objNames[999998] == "Firefin Snapper School", "an unnamed pool takes the name of the pool you pointed at, and keeps it")
+M.advance(5); window("GameObject-0-4372-0-1-999998-00000000CE", { 6303 }); M.fire("LOOT_OPENED", false, false)
+M.check(db.fishing.spots["Westfall|Firefin Snapper School"].n == 3, "and its next catch needs no hover")
 fishing = false
 local rows = F.CatchesOf(6303)
 M.check(rows[1].spot == "Oily Blackmouth School" and rows[1].pct == 25 and F.Text(rows[1]) == "Oily Blackmouth School, Westfall: 25% of 20 catches",

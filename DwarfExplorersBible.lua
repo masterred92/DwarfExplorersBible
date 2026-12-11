@@ -813,6 +813,8 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
     if a == "" or a == "status" or a == "on" or a == "off" then Core.Print(ns.RealmShare.Status())
     else Core.Print("usage: /deb share on|off") end
   elseif lc == "gather" then ns.Gather.Print(Core.Print)
+  elseif lc == "fishlog" then
+    for _, l in ipairs(ns.Fishing.TraceLines()) do Core.Print(l) end
   elseif lc == "sources" then
     Core.Print("price order: " .. table.concat(P.Order(settings.sources), " > ") .. ". Installed: " .. table.concat(P.Installed(), ", "))
   elseif lc == "prefer" and P.byId[arg:lower()] then

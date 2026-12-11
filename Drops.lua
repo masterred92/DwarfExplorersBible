@@ -233,14 +233,13 @@ local function record(isFromItem)
     if ns.Treasure then ns.Treasure.OnItemLoot() end   -- a lockbox, trunk or crate from your bags
     return 0, "item"
   end
-  if IsFishingLoot then
-    local fishing = ns.Loot.Fishing()
-    if C.IsSecret(fishing) then return 0, "fishing" end
-    if fishing then
-      if ns.Where then ns.Where.OnGatherLoot("fish") end
-      if ns.Fishing then ns.Fishing.OnLoot() end
-      return 0, "fishing"
-    end
+  local fishing = ns.Loot.Fishing()
+  if C.IsSecret(fishing) then return 0, "fishing" end
+  if not fishing and ns.Fishing and ns.Fishing.FromBobber() then fishing = true end   -- the flag missed it, the bobber didn't
+  if fishing then
+    if ns.Where then ns.Where.OnGatherLoot("fish") end
+    if ns.Fishing then ns.Fishing.OnLoot() end
+    return 0, "fishing"
   end
   local recent = lastCast and C.Clock() - lastCast.at <= L.GATHER_WINDOW and lastCast.kind
   -- Pick Pocket: the mob is still alive, so leave it unmarked and count its corpse when you kill and loot it.

@@ -72,13 +72,49 @@ end
 -- A game object's name, once its tooltip has shown it (pools here, chests for Treasure.lua).
 function F.ObjectName(id) return db and db.fishing.objNames[id] or nil end
 
+-- Pools. A pool is a game object whose name reads like one, or one DEB has logged catches at.
+local POOL_WORDS = { "School", "Swarm", "Wreckage", "Elemental Water", "Debris", "Shoal", "Pool", "Patch of" }
+
+local function isPool(name)
+  for _, s in pairs(F.All()) do if s.spot == name and name ~= F.OPEN_WATER and name ~= F.POOL then return true end end
+  for _, w in ipairs(POOL_WORDS) do if name:find(w, 1, true) then return true end end
+  return false
+end
+
+-- A short trail of what the fishing code saw, for /deb fishlog.
+local trace = {}
+function F.Trace(line)
+  trace[#trace + 1] = ("%.0fs %s"):format(C.Clock() or 0, line)
+  if #trace > 10 then table.remove(trace, 1) end
+end
+
+-- The loot window's source is the Fishing Bobber: in this client the pool itself may never be named.
+function F.FromBobber()
+  local guid = F.SourceGUID()
+  return guid and F.ObjectID(guid) == F.BOBBER or false
+end
+
+-- The last pool you pointed at in this zone (its tooltip), or nil. Catches are attributed to it when the loot source
+-- is the bobber, or a pool DEB hasn't named, because the client doesn't say which pool the bobber is on.
+F.HOVER_TTL = 600
+local hover
+function F.HoveredPool()
+  if hover and hover.zone == C.GetZone() and (C.Clock() or 0) - hover.at <= F.HOVER_TTL then return hover.name end
+  return nil
+end
+
 -- The spot the open window came from: pool name, F.POOL, or F.OPEN_WATER. Returns spot, source GUID; nil when hidden.
 function F.Spot()
   local guid = F.SourceGUID()
   if guid == false then return nil end
   local id = F.ObjectID(guid)
-  if not id or id == F.BOBBER then return F.OPEN_WATER, guid end
-  return F.ObjectName(id) or F.POOL, guid
+  if id and id ~= F.BOBBER then
+    local name = F.ObjectName(id)
+    local pointed = F.HoveredPool()
+    if not name and pointed and db then db.fishing.objNames[id] = pointed; name = pointed end   -- learn which pool this is
+    return name or F.POOL, guid
+  end
+  return F.HoveredPool() or F.OPEN_WATER, guid
 end
 
 -- Items in the open window: { [itemID] = true }, or nil when the client hides any of it.
@@ -131,15 +167,88 @@ end
 function F.OnLoot()
   if not db then return false end
   local spot, guid = F.Spot()
-  if not spot then return false end
+  if not spot then F.Trace("window skipped: the client hides the source") return false end
   local items = F.ReadItems()
-  if not items or next(items) == nil then return false end
+  if not items or next(items) == nil then F.Trace("window skipped: no items to read (a fast looter took them; the loot messages will count it)") return false end
   local now = C.Clock() or 0
+  F.fishUntil = now + F.AFTER_CATCH   -- loot messages for this catch may still follow
   if guid and last and last.guid == guid and now - last.at < F.REPEAT then return false end
   last = { guid = guid, at = now }
   local ok = F.Record(C.GetZone() or "?", spot, items)
-  if ok and ns.ShareData then ns.ShareData.OnPersonalChange() end
+  if ok then
+    F.lastCatchAt = now
+    F.Trace("window recorded at " .. spot)
+    if ns.ShareData then ns.ShareData.OnPersonalChange() end
+  end
   return ok
+end
+
+-- Loot messages (a safety net for fast-loot addons that empty the window before we read it) ------------------------
+-- While you are fishing (the Fishing channel, or a catch just recorded), the items you receive are one catch. A catch
+-- the loot window already recorded is not counted again.
+F.CATCH_WINDOW = 25    -- seconds after the Fishing channel starts that your loot counts as a catch
+F.AFTER_CATCH = 4      -- seconds after a catch or the channel ending that loot messages still count
+F.GROUP_GAP = 1.5      -- loot messages this close together are one catch
+F.fishUntil, F.lastCatchAt = 0, nil
+local FISHING_SPELLS = { 7620, 131474 }
+
+local function isFishingSpell(spellID)
+  spellID = C.SafeNumber(spellID)
+  if not spellID then return false end
+  for _, id in ipairs(FISHING_SPELLS) do if id == spellID then return true end end
+  local get = C_Spell and C_Spell.GetSpellName
+  local name = get and C.Safe(get(spellID))
+  if type(name) ~= "string" then return false end
+  for _, id in ipairs(FISHING_SPELLS) do if name == C.Safe(get(id)) then return true end end
+  return name == "Fishing"
+end
+
+function F.OnChannelStart(spellID)
+  if isFishingSpell(spellID) then F.fishUntil = (C.Clock() or 0) + F.CATCH_WINDOW end
+end
+function F.OnChannelStop()
+  if (C.Clock() or 0) < F.fishUntil then F.fishUntil = (C.Clock() or 0) + F.AFTER_CATCH end
+end
+
+local buffer
+local function flushLoot()
+  local b = buffer
+  if not b or (C.Clock() or 0) - b.last < F.GROUP_GAP - 0.001 then return end
+  buffer = nil
+  if F.lastCatchAt and b.first - F.lastCatchAt <= F.GROUP_GAP then F.Trace("loot messages: already counted from the window") return end
+  local zone = C.GetZone() or "?"
+  local spot = F.HoveredPool() or F.OPEN_WATER
+  if F.Record(zone, spot, b.items) then
+    F.lastCatchAt = b.first
+    F.Trace("loot messages recorded at " .. spot)
+    local W = ns.Where
+    for id in pairs(b.items) do
+      if W and (RM.byReagent[id] or RM.byCamp[id] or (ns.Learn and ns.Learn.IsRecipeItem(id))) then W.Note(id, "fish", zone) end
+    end
+    if ns.ShareData then ns.ShareData.OnPersonalChange() end
+  end
+end
+
+-- CHAT_MSG_LOOT: text and the looter's GUID (the 12th event argument).
+function F.OnLootMessage(text, guid)
+  if (C.Clock() or 0) > F.fishUntil or not db then return end
+  text, guid = C.Safe(text), C.Safe(guid)
+  local me = UnitGUID and C.Safe(UnitGUID("player"))
+  if type(text) ~= "string" or type(guid) ~= "string" or guid ~= me then return end
+  local now = C.Clock() or 0
+  for id in text:gmatch("|Hitem:(%d+)") do
+    buffer = buffer or { first = now, items = {} }
+    buffer.items[tonumber(id)] = true
+    buffer.last = now
+  end
+  if buffer and C_Timer and C_Timer.After then C_Timer.After(F.GROUP_GAP, function() Core.SafeCall("fishing loot", flushLoot) end) end
+end
+
+function F.TraceLines()
+  local out = { ("fishing: hovered pool %s, %d named objects, %d spots logged"):format(tostring(F.HoveredPool()),
+    db and (function() local n = 0 for _ in pairs(db.fishing.objNames) do n = n + 1 end return n end)() or 0, db and spotCount() or 0) }
+  for _, l in ipairs(trace) do out[#out + 1] = l end
+  return out
 end
 
 -- Your spots, for sharing: { { zone, spot, n, items } }.
@@ -245,14 +354,6 @@ end
 -- Pools: hovering a fishing pool (a game object, no unit or item) lists what DEB logged there. Pools are matched by the
 -- name the tooltip shows: a name DEB logged catches at, or one that reads like a pool.
 F.POOL_TOP = 5
-local POOL_WORDS = { "School", "Swarm", "Wreckage", "Elemental Water" }
-
-local function isPool(name)
-  for _, s in pairs(F.All()) do if s.spot == name and name ~= F.OPEN_WATER and name ~= F.POOL then return true end end
-  for _, w in ipairs(POOL_WORDS) do if name:find(w, 1, true) then return true end end
-  return false
-end
-
 -- Catches logged at pools of this name (every zone, yours and shared): { { id, seen } }, most often first, and the total.
 function F.PoolCatches(name)
   local total, items = 0, {}
@@ -313,15 +414,27 @@ local function OnObjectTooltip(tooltip, data)
   if tooltip ~= GameTooltip or type(data) ~= "table" or C.IsSecret(data.guid) then return end
   local line = type(data.lines) == "table" and data.lines[1]
   F.LearnObjectName(data.guid, line and line.leftText)
-  F.AddPoolTooltip(tooltip, line and line.leftText)
+  local name = line and str(line.leftText)
+  if name and isPool(name) then hover = { name = name, zone = C.GetZone(), at = C.Clock() or 0 } end
+  F.AddPoolTooltip(tooltip, name)
 end
 
 local function check() Core.SafeCall("pool tooltip", F.CheckTooltip, GameTooltip) end
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
 f:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
-f:SetScript("OnEvent", function(_, event)
+f:RegisterEvent("CHAT_MSG_LOOT")
+f:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player")
+f:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
+f:SetScript("OnEvent", function(_, event, ...)
   if event == "UPDATE_MOUSEOVER_UNIT" then check() return end
+  if event == "CHAT_MSG_LOOT" then
+    local text, _, _, _, _, _, _, _, _, _, _, guid = ...
+    Core.SafeCall("fishing loot message", F.OnLootMessage, text, guid)
+    return
+  end
+  if event == "UNIT_SPELLCAST_CHANNEL_START" then local _, _, spell = ...; F.OnChannelStart(spell) return end
+  if event == "UNIT_SPELLCAST_CHANNEL_STOP" then F.OnChannelStop() return end
   if TooltipDataProcessor and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Object then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Object, function(t, d) Core.SafeCall("object tooltip", OnObjectTooltip, t, d) end)
   end

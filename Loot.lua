@@ -44,6 +44,9 @@ function L.Begin()
   active = snap or read()
   if active.key == lastKey then active = nil return false end
   lastKey = active.key
+  if ns.Fishing then ns.Fishing.Trace(("window: %s slots, fishing flag %s at READY / %s now, first source %s"):format(
+    tostring(C.Safe(active.n)), tostring(C.Safe(active.fishing)), tostring(C.Safe(IsFishingLoot and IsFishingLoot())),
+    tostring(C.Safe(active.slots[1] and active.slots[1].src and active.slots[1].src[1])))) end
   return true
 end
 function L.End() active = nil end
@@ -67,7 +70,11 @@ function L.Source(i)
   if active then local s = active.slots[i] and active.slots[i].src; return s and { unpack(s, 1, s.n) } end
   return GetLootSourceInfo and { GetLootSourceInfo(i) } or nil
 end
+-- Fishing loot? Yes when the snapshot (LOOT_READY) or the live window (LOOT_OPENED) says so: the flag may only be set
+-- by the time the window opens, so either one is enough.
 function L.Fishing()
-  if active then return active.fishing end
-  return IsFishingLoot and IsFishingLoot() or nil
+  if active and active.fishing == true then return true end
+  local live = IsFishingLoot and IsFishingLoot()
+  if live ~= nil and live ~= false then return live end
+  return active and active.fishing or live
 end

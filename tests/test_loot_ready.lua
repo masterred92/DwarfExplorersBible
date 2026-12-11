@@ -1,4 +1,4 @@
--- 1.7.0: a fast-loot addon empties the window on LOOT_READY, before LOOT_OPENED. Loot.lua's snapshot keeps every recorder working.
+-- 1.8.0: a fast-loot addon empties the window on LOOT_READY, before LOOT_OPENED. Loot.lua's snapshot keeps every recorder working.
 package.path = "./tests/?.lua;" .. package.path
 local M = require("mock_wow")
 M.install()
@@ -127,4 +127,59 @@ M.check(s.n == 4, "LOOT_READY then LOOT_CLOSED (no LOOT_OPENED) still records th
 M.fire("LOOT_CLOSED")
 M.check(s.n == 4, "and a second close records nothing")
 
-M.done("LOOT_READY snapshot (1.7.0)")
+-- 9. Kenny's case: Forever Fishing's fast loot, a pool, and a client that names only the bobber (or nothing) as the source.
+C_Spell = { GetSpellName = function(id) return id == 7620 and "Fishing" or "Other" end }
+local ME = "Player-1-0001"
+local function lootMsg(id, guid) M.fire("CHAT_MSG_LOOT", "You receive loot: " .. link(id) .. ".", "", "", "", "", 0, 0, 0, "", 0, 1, guid or ME) end
+local function pointAtPool() postCalls[4](GameTooltip, { guid = POOL, lines = { { leftText = "Oily Blackmouth School" } } }) end
+local BOBBER = "GameObject-0-4372-0-1-35591-00000000B0"
+local oily = db.fishing.spots["Westfall|Oily Blackmouth School"]
+
+-- 9a. The bobber is the source and the flag is false: still fishing, and the pool is the one you pointed at.
+M.advance(61); pointAtPool()
+local n0 = oily.n
+fishing = false
+fast(BOBBER, { 6291 })
+M.check(oily.n == n0 + 1 and oily.items[6291] >= 1, "a bobber window is a fishing catch even when IsFishingLoot says no; it goes to the pool you pointed at")
+M.fire("LOOT_CLOSED")
+
+-- 9b. No source at all, and the flag only turns true by LOOT_OPENED.
+M.advance(5)
+loot = { { kind = 1, link = link(6303), sources = {} } }; fishing = false; M.fire("LOOT_READY", true); fishing = true; loot = {}
+M.fire("LOOT_OPENED", true, false)
+fishing = false
+M.check(oily.n == n0 + 2, "no source GUID and a flag that is only set at LOOT_OPENED: still counted once, at the pointed-at pool")
+M.fire("LOOT_CLOSED")
+
+-- 9c. The fast looter empties the window BEFORE our LOOT_READY handler: only the loot messages remain.
+M.advance(5); pointAtPool()
+M.fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-9", 7620)
+loot = {}; M.fire("LOOT_READY", true); M.fire("LOOT_OPENED", true, false); M.fire("LOOT_CLOSED")
+lootMsg(6291); M.advance(0.5); lootMsg(6303)
+M.advance(F.GROUP_GAP + 0.5)
+M.check(oily.n == n0 + 3, "an emptied window is counted once from the loot messages (two items, one catch)")
+M.fire("UNIT_SPELLCAST_CHANNEL_STOP")
+
+-- 9d. The window path and the messages for the same catch are one catch.
+M.advance(10); M.fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-10", 7620)
+fast(BOBBER, { 6291 })
+lootMsg(6291); M.advance(F.GROUP_GAP + 0.5)
+M.check(oily.n == n0 + 4, "a catch the window recorded is not counted again from its loot message")
+M.fire("UNIT_SPELLCAST_CHANNEL_STOP"); M.fire("LOOT_CLOSED")
+
+-- 9e. Other people's loot, loot when you are not fishing, and no pool pointed at (open water).
+M.advance(10)
+lootMsg(6291, "Player-1-0777"); M.advance(F.GROUP_GAP + 0.5)
+M.check(oily.n == n0 + 4, "another player's loot message is not yours")
+M.advance(60)
+lootMsg(6291); M.advance(F.GROUP_GAP + 0.5)
+M.check(oily.n == n0 + 4 and not db.fishing.spots["Westfall|Open water"], "loot while you aren't fishing is not a catch")
+M.advance(F.HOVER_TTL + 1)
+M.fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-11", 7620)
+loot = {}; M.fire("LOOT_READY", true); M.fire("LOOT_OPENED", true, false)
+lootMsg(6291); M.advance(F.GROUP_GAP + 0.5)
+M.check(db.fishing.spots["Westfall|Open water"] and db.fishing.spots["Westfall|Open water"].n == 1, "no pool known: Open water, <zone>")
+M.fire("UNIT_SPELLCAST_CHANNEL_STOP")
+M.check(#F.TraceLines() > 3 and has(F.TraceLines(), "loot messages recorded at Open water"), "/deb fishlog has the trail")
+
+M.done("LOOT_READY snapshot (1.8.0)")
