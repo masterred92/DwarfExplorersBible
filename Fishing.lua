@@ -22,6 +22,7 @@ F.FF_ADDON = "ForeverFishing"
 F.FF_COMMAND = "/fish"
 
 local db, last
+local castSerial, recordedCasts = 0, {}
 
 function F.Attach(d)
   db = d
@@ -96,8 +97,11 @@ end
 
 -- The last pool you pointed at in this zone (its tooltip), or nil. Catches are attributed to it when the loot source
 -- is the bobber, or a pool DEB hasn't named, because the client doesn't say which pool the bobber is on.
-F.HOVER_TTL = 600
+F.HOVER_TTL = 30
 local hover
+local function notePool(name)
+  if name and isPool(name) then hover = { name = name, zone = C.GetZone(), at = C.Clock() or 0 } end
+end
 function F.HoveredPool()
   if hover and hover.zone == C.GetZone() and (C.Clock() or 0) - hover.at <= F.HOVER_TTL then return hover.name end
   return nil
@@ -111,7 +115,7 @@ function F.Spot()
   if id and id ~= F.BOBBER then
     local name = F.ObjectName(id)
     local pointed = F.HoveredPool()
-    if not name and pointed and db then db.fishing.objNames[id] = pointed; name = pointed end   -- learn which pool this is
+    if not name and pointed then name = pointed end   -- inferred for this observation only
     return name or F.POOL, guid
   end
   return F.HoveredPool() or F.OPEN_WATER, guid
@@ -177,6 +181,7 @@ function F.OnLoot()
   local ok = F.Record(C.GetZone() or "?", spot, items)
   if ok then
     F.lastCatchAt = now
+    if castSerial > 0 then recordedCasts[castSerial] = true end
     F.Trace("window recorded at " .. spot)
     if ns.ShareData then ns.ShareData.OnPersonalChange() end
   end
@@ -204,7 +209,11 @@ local function isFishingSpell(spellID)
 end
 
 function F.OnChannelStart(spellID)
-  if isFishingSpell(spellID) then F.fishUntil = (C.Clock() or 0) + F.CATCH_WINDOW end
+  if isFishingSpell(spellID) then
+    castSerial = castSerial + 1
+    recordedCasts[castSerial - 16] = nil
+    F.fishUntil = (C.Clock() or 0) + F.CATCH_WINDOW
+  end
 end
 function F.OnChannelStop()
   if (C.Clock() or 0) < F.fishUntil then F.fishUntil = (C.Clock() or 0) + F.AFTER_CATCH end
@@ -215,11 +224,13 @@ local function flushLoot()
   local b = buffer
   if not b or (C.Clock() or 0) - b.last < F.GROUP_GAP - 0.001 then return end
   buffer = nil
-  if F.lastCatchAt and b.first - F.lastCatchAt <= F.GROUP_GAP then F.Trace("loot messages: already counted from the window") return end
-  local zone = C.GetZone() or "?"
-  local spot = F.HoveredPool() or F.OPEN_WATER
+  if b.cast and recordedCasts[b.cast] or (not b.cast and F.lastCatchAt and math.abs(b.first - F.lastCatchAt) <= F.GROUP_GAP) then
+    F.Trace("loot messages: already counted from the window") return
+  end
+  local zone, spot = b.zone, b.spot
   if F.Record(zone, spot, b.items) then
     F.lastCatchAt = b.first
+    if b.cast then recordedCasts[b.cast] = true end
     F.Trace("loot messages recorded at " .. spot)
     local W = ns.Where
     for id in pairs(b.items) do
@@ -237,7 +248,8 @@ function F.OnLootMessage(text, guid)
   if type(text) ~= "string" or type(guid) ~= "string" or guid ~= me then return end
   local now = C.Clock() or 0
   for id in text:gmatch("|Hitem:(%d+)") do
-    buffer = buffer or { first = now, items = {} }
+    buffer = buffer or { first = now, items = {}, cast = castSerial > 0 and castSerial or nil,
+      zone = C.GetZone() or "?", spot = F.HoveredPool() or F.OPEN_WATER }
     buffer.items[tonumber(id)] = true
     buffer.last = now
   end
@@ -355,10 +367,10 @@ end
 -- name the tooltip shows: a name DEB logged catches at, or one that reads like a pool.
 F.POOL_TOP = 5
 -- Catches logged at pools of this name (every zone, yours and shared): { { id, seen } }, most often first, and the total.
-function F.PoolCatches(name)
+function F.PoolCatches(name, zone)
   local total, items = 0, {}
   for _, s in pairs(F.All()) do
-    if s.spot == name then
+    if s.spot == name and (not zone or s.zone == zone) then
       total = total + s.n
       for id, k in pairs(s.items) do items[id] = (items[id] or 0) + k end
     end
@@ -372,7 +384,7 @@ end
 -- Lines for a pool tooltip, or nil when the name isn't a pool: "Item: 45% of 40 catches" / "Item: 2 in 7 catches (learning)".
 function F.PoolLines(name)
   if not (db and name and isPool(name)) then return nil end
-  local rows, total = F.PoolCatches(name)
+  local rows, total = F.PoolCatches(name, C.GetZone())
   local out = { "Catches here (Dwarf Explorer's Bible):" }
   if total == 0 then out[2] = "No catches logged yet" return out end
   for i = 1, math.min(F.POOL_TOP, #rows) do
@@ -403,6 +415,7 @@ function F.CheckTooltip(tooltip)
   if tooltip.GetItem and tooltip:GetItem() then return false end
   local left = _G.GameTooltipTextLeft1
   local text = left and left.GetText and left:GetText()
+  notePool(str(text))
   if not F.AddPoolTooltip(tooltip, text) then return false end
   tooltip:Show()   -- grow to fit the new lines
   return true
@@ -415,7 +428,7 @@ local function OnObjectTooltip(tooltip, data)
   local line = type(data.lines) == "table" and data.lines[1]
   F.LearnObjectName(data.guid, line and line.leftText)
   local name = line and str(line.leftText)
-  if name and isPool(name) then hover = { name = name, zone = C.GetZone(), at = C.Clock() or 0 } end
+  notePool(name)
   F.AddPoolTooltip(tooltip, name)
 end
 

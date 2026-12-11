@@ -100,8 +100,9 @@ local function slotSources(slot)
       out[#out + 1] = guid
     end
     if #out > 0 then return out end
+    return false
   end
-  -- Client without GetLootSourceInfo (or no answer): the dead mob you're targeting.
+  -- Legacy client without GetLootSourceInfo: the dead mob you're targeting.
   fromTarget = true
   local dead = UnitIsDead and C.Safe(UnitIsDead("target"))
   local guid = UnitGUID and UnitGUID("target")
@@ -163,7 +164,7 @@ function L.ReadableCorpses(recent)
       end
     end
   end
-  if next(out) == nil and recent ~= "open" then
+  if next(out) == nil and not GetLootSourceInfo and recent ~= "open" then
     local guid = UnitGUID and str(UnitGUID("target"))
     if guid and UnitIsDead and C.Safe(UnitIsDead("target")) == true and L.CreatureID(guid) then out[guid] = true end
   end
@@ -229,7 +230,8 @@ end
 -- Records one loot window (drops, fishing, treasure, gathering) from the snapshot Loot.lua is holding.
 local function record(isFromItem)
   if C.IsSecret(isFromItem) then return 0, "item" end
-  if isFromItem then
+  local source = ns.Fishing and ns.Fishing.SourceGUID()
+  if isFromItem or (type(source) == "string" and source:match("^Item%-")) then
     if ns.Treasure then ns.Treasure.OnItemLoot() end   -- a lockbox, trunk or crate from your bags
     return 0, "item"
   end
@@ -405,10 +407,14 @@ function L.ApplyShare(sourceId, snap, hash, sender)
   if sourceId == db.dropShareId then return false, "own" end
   if type(snap) ~= "table" then return false, "empty" end
   local existing = db.dropShares[sourceId]
-  if existing and hash and existing.hash == hash then return true, "same" end
   local norm = sender and L.NormalizeSender(sender)
   if norm and existing and existing.sender and not L.SameSender(existing.sender, norm) then
     return false, "sender"
+  end
+  if existing and hash and existing.hash == hash then
+    existing.at = C.Now()
+    if norm and not existing.sender then existing.sender = norm end
+    return true, "same"
   end
   if not existing then pruneShares() end
   local kills, drops, names = {}, {}, {}

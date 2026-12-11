@@ -27,14 +27,25 @@ local function read()
   end
   if IsFishingLoot then s.fishing = IsFishingLoot() end
   local guid = s.slots[1] and s.slots[1].src and s.slots[1].src[1]
+  guid = C.Safe(guid)
   s.key = s.id .. "|" .. (type(guid) == "string" and guid or "")   -- session + source GUID
   return s
 end
 
 -- LOOT_READY: fires before any fast-loot addon can empty the window.
-function L.Ready() snap = read() end
+function L.Ready()
+  local fresh = read()
+  if snap and C.Clock() - snap.at <= L.MAX_AGE then
+    local oldN, newN = C.SafeNumber(snap.n) or 0, C.SafeNumber(fresh.n) or 0
+    if oldN > 0 and newN == 0 then return end
+    local oldGuid = C.Safe(snap.slots[1] and snap.slots[1].src and snap.slots[1].src[1])
+    local newGuid = C.Safe(fresh.slots[1] and fresh.slots[1].src and fresh.slots[1].src[1])
+    if oldN > 0 and oldGuid == newGuid and (snap.key ~= lastKey or C.Clock() - snap.at < 1) then return end
+  end
+  snap = fresh
+end
 -- A snapshot LOOT_OPENED never used (the window closed first): still to be recorded.
-function L.Pending() return snap ~= nil and snap.key ~= lastKey end
+function L.Pending() return snap ~= nil and snap.key ~= lastKey and C.Clock() - snap.at <= L.MAX_AGE end
 -- LOOT_CLOSED: the session is over.
 function L.Closed() snap = nil end
 

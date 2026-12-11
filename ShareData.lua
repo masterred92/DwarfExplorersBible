@@ -284,9 +284,17 @@ function SD.Apply(sid, snap, hash, sender, realm)
   if type(sid) ~= "string" or sid == "" or type(snap) ~= "table" then return false, "empty" end
   if Dr and sid == Dr.SourceId() then return false, "own" end
   local existing = db.sightShares[sid]
-  if existing and hash and existing.hash == hash then return true, "same" end
   local norm = sender and Dr.NormalizeSender(sender)
   if norm and existing and existing.sender and not Dr.SameSender(existing.sender, norm) then return false, "sender" end
+  if existing and realm == true and existing.realm ~= true then
+    existing.at = C.Now()
+    return true, "same"   -- a truncated realm copy must not overwrite a full copy
+  end
+  if existing and hash and existing.hash == hash and not (existing.realm == true and realm ~= true) then
+    existing.at = C.Now()
+    if norm and not existing.sender then existing.sender = norm end
+    return true, "same"
+  end
   -- A source stays a realm source only while nothing but the realm channel has sent it; a party or guild copy upgrades it.
   local isRealm = realm == true and (existing == nil or existing.realm == true)
   if not existing or (existing.realm == true and not isRealm) then pruneSources(isRealm) end

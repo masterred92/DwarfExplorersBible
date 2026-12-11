@@ -177,4 +177,20 @@ SD.Apply("r170host", { vendors = {}, gather = { { id = 2447, k = "herb", zone = 
 M.check(db.sightShares["r170host"].realm == nil, "a source also heard from your party stops counting as a realm source")
 M.check(R.Status():find("realm source", 1, true) ~= nil, "status mentions the realm sources")
 
+-- 1.8.1: a reduced realm copy cannot erase full data and heartbeat refreshes age.
+local full = { vendors = {}, gather = { { id = 2447, k = "herb", zone = "Westfall", n = 2 }, { id = 765, k = "herb", zone = "Westfall", n = 1 } }, mobs = {}, fish = {}, treasure = {} }
+local small = { vendors = {}, gather = { full.gather[1] }, mobs = {}, fish = {}, treasure = {} }
+SD.Apply("fullmaint01", full, "11112222", "Owner-TestRealm", false)
+M.now = M.now + 20
+SD.Apply("fullmaint01", small, "33334444", "Owner-TestRealm", true)
+M.check(#db.sightShares.fullmaint01.gather == 2, "realm cannot erase full data")
+local oldAt = db.sightShares.fullmaint01.at
+M.now = M.now + 20
+SD.Apply("fullmaint01", full, "11112222", "Owner-TestRealm", false)
+M.check(db.sightShares.fullmaint01.at > oldAt, "unchanged validated source refreshes age")
+local badSender = SD.Apply("fullmaint01", full, "11112222", "Other-TestRealm", false)
+M.check(not badSender, "same hash does not bypass sender check")
+deliver(payloadFrom("fakechan01", 2447), "Other-TestRealm", "NotDEBShare")
+M.check(not db.sightShares.fakechan01, "channel name must match exactly")
+
 M.done("Realm sharing (1.8.0)")

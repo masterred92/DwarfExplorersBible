@@ -44,7 +44,9 @@ end
 
 local function ours(name)
   name = C.Safe(name)
-  return type(name) == "string" and name:lower():find(R.CHANNEL:lower(), 1, true) ~= nil
+  if type(name) ~= "string" then return false end
+  name = name:lower():gsub("^%d+%.%s*", ""):gsub("^%s+", ""):gsub("%s+$", "")
+  return name == R.CHANNEL:lower()
 end
 
 -- Hide it: no chat frame shows the channel, and its notices (you joined, you left) never reach one.
