@@ -239,8 +239,7 @@ local function record(isFromItem)
   if C.IsSecret(fishing) then return 0, "fishing" end
   if not fishing and ns.Fishing and ns.Fishing.FromBobber() then fishing = true end   -- the flag missed it, the bobber didn't
   if fishing then
-    if ns.Where then ns.Where.OnGatherLoot("fish") end
-    if ns.Fishing then ns.Fishing.OnLoot() end
+    if ns.Fishing and ns.Fishing.OnLoot() and ns.Where then ns.Where.OnGatherLoot("fish") end
     return 0, "fishing"
   end
   local recent = lastCast and C.Clock() - lastCast.at <= L.GATHER_WINDOW and lastCast.kind
@@ -378,6 +377,36 @@ function L.SameSender(a, b)
   return false
 end
 
+-- Receiver-approved aliases only. A public source id is not proof of account ownership.
+function L.TrustedSender(sid, sender)
+  if not db or not sender then return false end
+  for _, shares in ipairs({ db.dropShares, db.sightShares or {} }) do
+    local entry = shares[sid]
+    if entry and entry.aliases and entry.aliases[sender] then return true end
+  end
+  return false
+end
+function L.TrustSender(sid, sender)
+  if not db or type(sid) ~= "string" or sid == L.SourceId() or type(sender) ~= "string" or not sender:match("^[^%-]+%-.+$") then return false end
+  local norm = L.NormalizeSender(sender)
+  if not norm or not norm:match("^[^%-]+%-.+$") then return false end
+  local entries = { db.dropShares[sid] or false, (db.sightShares or {})[sid] or false }
+  local found = false
+  for _, entry in ipairs(entries) do
+    if entry then
+      found = true
+      local n = 0
+      for _ in pairs(entry.aliases or {}) do n = n + 1 end
+      if n >= 8 and not (entry.aliases and entry.aliases[norm]) then return false end
+    end
+  end
+  if not found then return false end
+  for _, entry in ipairs(entries) do
+    if entry then entry.aliases = entry.aliases or {}; entry.aliases[norm] = true end
+  end
+  return true
+end
+
 local function shareCount()
   local n = 0
   for _ in pairs(db and db.dropShares or {}) do n = n + 1 end
@@ -408,7 +437,7 @@ function L.ApplyShare(sourceId, snap, hash, sender)
   if type(snap) ~= "table" then return false, "empty" end
   local existing = db.dropShares[sourceId]
   local norm = sender and L.NormalizeSender(sender)
-  if norm and existing and existing.sender and not L.SameSender(existing.sender, norm) then
+  if norm and existing and existing.sender and not L.SameSender(existing.sender, norm) and not L.TrustedSender(sourceId, norm) then
     return false, "sender"
   end
   if existing and hash and existing.hash == hash then
@@ -423,6 +452,7 @@ function L.ApplyShare(sourceId, snap, hash, sender)
     hash = hash, kills = kills, drops = drops, names = names,
     at = (C.Now and C.Now()) or (C.Clock and C.Clock()) or 0,
     sender = (existing and existing.sender) or norm,
+    aliases = existing and existing.aliases,
   }
   invalidateCombined()
   return true, existing and "replaced" or "added"

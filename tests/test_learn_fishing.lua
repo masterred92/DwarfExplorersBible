@@ -122,6 +122,7 @@ M.check(db.fishing.spots["Westfall|Fishing pool"].n == 1, "a pool DEB hasn't nam
 postCalls[4](GameTooltip, { guid = "GameObject-0-4372-0-1-180683-00000000EF", lines = { { leftText = "Firefin Snapper School" } } })
 M.advance(5); window("GameObject-0-4372-0-1-999998-00000000CD", { 6303 }); M.fire("LOOT_OPENED", false, false)
 M.check(db.fishing.spots["Westfall|Firefin Snapper School"].n == 2 and db.fishing.objNames[999998] == nil, "an unnamed pool uses the recent hover without storing an unverified object name")
+postCalls[4](GameTooltip, { guid = "GameObject-0-4372-0-1-180683-00000000EF", lines = { { leftText = "Firefin Snapper School" } } })
 M.advance(5); window("GameObject-0-4372-0-1-999998-00000000CE", { 6303 }); M.fire("LOOT_OPENED", false, false)
 M.check(db.fishing.spots["Westfall|Firefin Snapper School"].n == 3 and db.fishing.objNames[999998] == nil, "a recent hover is still usable but does not persist a guessed name")
 fishing = false

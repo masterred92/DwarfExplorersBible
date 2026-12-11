@@ -809,9 +809,15 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
   elseif Nav and Nav.SLASH[lc] then Nav.Slash(lc, arg)
   elseif lc == "share" then
     local a = arg:lower()
+    if a == "id" then Core.Print("Your sharing id: " .. tostring(ns.Drops.SourceId())); return end
+    local sid, sender = arg:match("^trust%s+([%w]+)%s+(%S+)%s+confirm$")
+    if sid and sender then
+      Core.Print(ns.Drops.TrustSender(sid, sender) and "Trusted sender for this source." or "Could not trust sender: unknown source or alias limit.")
+      return
+    end
     if a == "on" or a == "off" then ns.RealmShare.SetEnabled(a == "on") end
     if a == "" or a == "status" or a == "on" or a == "off" then Core.Print(ns.RealmShare.Status())
-    else Core.Print("usage: /deb share on|off") end
+    else Core.Print("usage: /deb share on|off|id | trust <sourceID> <Character-Realm> confirm") end
   elseif lc == "gather" then ns.Gather.Print(Core.Print)
   elseif lc == "fishlog" then
     for _, l in ipairs(ns.Fishing.TraceLines()) do Core.Print(l) end

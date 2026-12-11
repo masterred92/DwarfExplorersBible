@@ -23,6 +23,7 @@ F.FF_COMMAND = "/fish"
 
 local db, last
 local castSerial, recordedCasts = 0, {}
+local activeCast, castPool, castZone
 
 function F.Attach(d)
   db = d
@@ -108,17 +109,24 @@ function F.HoveredPool()
 end
 
 -- The spot the open window came from: pool name, F.POOL, or F.OPEN_WATER. Returns spot, source GUID; nil when hidden.
+local function currentCast()
+  return activeCast and (C.Clock() or 0) <= F.fishUntil and activeCast or nil
+end
+local function attributedPool()
+  if currentCast() then return castZone == C.GetZone() and castPool or nil end
+  return F.HoveredPool()
+end
 function F.Spot()
   local guid = F.SourceGUID()
   if guid == false then return nil end
   local id = F.ObjectID(guid)
   if id and id ~= F.BOBBER then
     local name = F.ObjectName(id)
-    local pointed = F.HoveredPool()
+    local pointed = attributedPool()
     if not name and pointed then name = pointed end   -- inferred for this observation only
     return name or F.POOL, guid
   end
-  return F.HoveredPool() or F.OPEN_WATER, guid
+  return attributedPool() or F.OPEN_WATER, guid
 end
 
 -- Items in the open window: { [itemID] = true }, or nil when the client hides any of it.
@@ -175,13 +183,16 @@ function F.OnLoot()
   local items = F.ReadItems()
   if not items or next(items) == nil then F.Trace("window skipped: no items to read (a fast looter took them; the loot messages will count it)") return false end
   local now = C.Clock() or 0
+  local cast = currentCast()
+  if cast and recordedCasts[cast] then return false end
+  if not cast then activeCast = nil end
   F.fishUntil = now + F.AFTER_CATCH   -- loot messages for this catch may still follow
-  if guid and last and last.guid == guid and now - last.at < F.REPEAT then return false end
-  last = { guid = guid, at = now }
+  if guid and last and last.guid == guid and last.cast == cast and now - last.at < F.REPEAT then return false end
+  last = { guid = guid, at = now, cast = cast }
   local ok = F.Record(C.GetZone() or "?", spot, items)
   if ok then
     F.lastCatchAt = now
-    if castSerial > 0 then recordedCasts[castSerial] = true end
+    if cast then recordedCasts[cast] = true else hover = nil end
     F.Trace("window recorded at " .. spot)
     if ns.ShareData then ns.ShareData.OnPersonalChange() end
   end
@@ -211,6 +222,8 @@ end
 function F.OnChannelStart(spellID)
   if isFishingSpell(spellID) then
     castSerial = castSerial + 1
+    activeCast, castPool, castZone = castSerial, F.HoveredPool(), C.GetZone()
+    hover = nil
     recordedCasts[castSerial - 16] = nil
     F.fishUntil = (C.Clock() or 0) + F.CATCH_WINDOW
   end
@@ -219,11 +232,10 @@ function F.OnChannelStop()
   if (C.Clock() or 0) < F.fishUntil then F.fishUntil = (C.Clock() or 0) + F.AFTER_CATCH end
 end
 
-local buffer
-local function flushLoot()
-  local b = buffer
-  if not b or (C.Clock() or 0) - b.last < F.GROUP_GAP - 0.001 then return end
-  buffer = nil
+local buffers = {}
+local function flushLoot(key, b)
+  if buffers[key] ~= b or (C.Clock() or 0) - b.last < F.GROUP_GAP - 0.001 then return end
+  buffers[key] = nil
   if b.cast and recordedCasts[b.cast] or (not b.cast and F.lastCatchAt and math.abs(b.first - F.lastCatchAt) <= F.GROUP_GAP) then
     F.Trace("loot messages: already counted from the window") return
   end
@@ -247,13 +259,20 @@ function F.OnLootMessage(text, guid)
   local me = UnitGUID and C.Safe(UnitGUID("player"))
   if type(text) ~= "string" or type(guid) ~= "string" or guid ~= me then return end
   local now = C.Clock() or 0
+  local cast = currentCast()
+  local key = cast or 0
+  local b = buffers[key]
   for id in text:gmatch("|Hitem:(%d+)") do
-    buffer = buffer or { first = now, items = {}, cast = castSerial > 0 and castSerial or nil,
-      zone = C.GetZone() or "?", spot = F.HoveredPool() or F.OPEN_WATER }
-    buffer.items[tonumber(id)] = true
-    buffer.last = now
+    if not b then
+      b = { first = now, items = {}, cast = cast, zone = C.GetZone() or "?", spot = attributedPool() or F.OPEN_WATER }
+      buffers[key] = b
+    end
+    b.items[tonumber(id)] = true
+    b.last = now
   end
-  if buffer and C_Timer and C_Timer.After then C_Timer.After(F.GROUP_GAP, function() Core.SafeCall("fishing loot", flushLoot) end) end
+  if b and C_Timer and C_Timer.After then
+    C_Timer.After(F.GROUP_GAP, function() Core.SafeCall("fishing loot", flushLoot, key, b) end)
+  end
 end
 
 function F.TraceLines()

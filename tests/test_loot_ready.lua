@@ -144,7 +144,7 @@ M.check(oily.n == n0 + 1 and oily.items[6291] >= 1, "a bobber window is a fishin
 M.fire("LOOT_CLOSED")
 
 -- 9b. No source at all, and the flag only turns true by LOOT_OPENED.
-M.advance(5)
+M.advance(5); pointAtPool()
 loot = { { kind = 1, link = link(6303), sources = {} } }; fishing = false; M.fire("LOOT_READY", true); fishing = true; loot = {}
 M.fire("LOOT_OPENED", true, false)
 fishing = false
@@ -161,7 +161,7 @@ M.check(oily.n == n0 + 3, "an emptied window is counted once from the loot messa
 M.fire("UNIT_SPELLCAST_CHANNEL_STOP")
 
 -- 9d. The window path and the messages for the same catch are one catch.
-M.advance(10); M.fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-10", 7620)
+M.advance(10); pointAtPool(); M.fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-10", 7620)
 fast(BOBBER, { 6291 })
 lootMsg(6291); M.advance(F.GROUP_GAP + 0.5)
 M.check(oily.n == n0 + 4, "a catch the window recorded is not counted again from its loot message")
@@ -214,6 +214,20 @@ local priorFish = oily.n
 lootMsg(6291); zone = "Duskwood"
 M.advance(F.GROUP_GAP + 0.5)
 M.check(oily.n == priorFish + 1, "fallback retains location at receipt")
+M.fire("UNIT_SPELLCAST_CHANNEL_STOP")
+
+-- Consecutive casts within one timer gap must not combine or reuse a pool hint.
+M.advance(61); zone = "Westfall"; pointAtPool()
+local open = db.fishing.spots["Westfall|Open water"]
+local poolN, openN = oily.n, open.n
+M.fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-A", 7620)
+lootMsg(6291)
+M.advance(0.2)
+M.fire("UNIT_SPELLCAST_CHANNEL_STOP")
+M.fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-B", 7620)
+lootMsg(6303)
+M.advance(F.GROUP_GAP + 0.5)
+M.check(oily.n == poolN + 1 and open.n == openN + 1, "each cast has its own buffer and pool hint")
 M.fire("UNIT_SPELLCAST_CHANNEL_STOP")
 
 M.done("LOOT_READY snapshot (1.8.0)")
