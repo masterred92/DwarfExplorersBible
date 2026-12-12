@@ -14,6 +14,7 @@
 
 | Release | Client build | Kept at |
 |---|---|---|
+| 1.8.2 | 1.60.1.71346 (tables + hotfixes refetched Dec 12; Zones.lua rebuilt for 71346; CommunityDrops from DropTables fa590e4) | `<deb-db2 export folder>/1.60.1.71346/csv` (client tables unchanged since 1.5.1) |
 | 1.5.1 | 1.60.1.71346 (tables + that build's hotfixes; Zones.lua stays on 71139) | `<deb-db2 export folder>/1.60.1.71346/` (CSV exports, hotfix JSON, rebuild command in its README.md) |
 | 1.3.0 | 1.60.1.71139 (Data.lua unchanged from 1.2.1; Zones.lua from UiMap + UiMapAssignment) | `<deb-db2 export folder>/1.60.1.71139-maps/` (CSV exports, SHA256SUMS, README.md) |
 | 1.2.1 | 1.60.1.71139 (tables + that build's hotfixes) | `<deb-db2 export folder>/1.60.1.71139/` (CSV exports, hotfix JSON, SHA256SUMS, rebuild command in its README.md) |

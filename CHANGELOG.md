@@ -1,3 +1,9 @@
+## 1.8.2
+
+- Recipe data refreshed from the latest server hotfixes for build 1.60.1.71346: 26 Alchemy recipes have new reagent counts. The four Flasks (Titans, Distilled Wisdom, Supreme Power, Chromatic Resistance) now take 20 of their first herb and 6 of their second reagent instead of 30 and 10 (Flask of the Titans: 20 Gromsblood and 6 Stonescale Oil), and 21 other potions and elixirs take one reagent less (Greater Mageblood Elixir, Major Mana Potion, Mighty Rage Potion and others). Five recipes (Elixir of the Owl, Elixir of Sages, Major Spellblasting Potion, Major Frenzy Potion, Major Mender's Potion) now take a Crystal Vial instead of an Imbued Vial. The recipe total is unchanged (2,091).
+- Community drop rates refreshed from the Forever Drop Tables contributors' latest snapshot (CC BY-SA 4.0): 206 crafting materials (was 199) and 6,245 mob and material pairs (was 5,557).
+- Zones.lua is rebuilt for build 71346; no zone changed.
+
 ## 1.8.0
 
 - Fix: fishing catches at a pool were not recorded against the pool. DEB only took the pool from the loot window's source object, but when you fish the source is your Fishing Bobber (or nothing), so every catch was filed as "Open water" and the pool hover found nothing. Now a catch goes to the pool you last pointed at in the zone (within 10 minutes), a pool DEB hasn't named takes the name of the pool you pointed at and keeps it, and with no pool known the catch is "Open water, <zone>". A bobber window now counts as fishing even if IsFishingLoot() is false when the window is read.
