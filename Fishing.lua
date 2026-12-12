@@ -4,7 +4,7 @@
 -- your Fishing Bobber, or the client names no source). Read-only: it never casts, equips, loots or clicks anything.
 -- Shared counts from other Bible users (ShareData.lua) are kept apart and added in for display.
 -- Forever Fishing (by Hamish336, All Rights Reserved): when that addon is loaded, DEB offers to open it with its
--- documented /fish command. DEB never reads or calls anything else of it.
+-- documented /fish command (/fish journal opens its Fishing Journal). DEB never reads or calls anything else of it.
 local _, ns = ...
 local C, Core, RM = ns.Compat, ns.Core, ns.RM
 local F = {}
@@ -20,6 +20,8 @@ F.MAX_NAMES = 400      -- game object names kept (pools and Treasure.lua's conta
 F.REPEAT = 1.0          -- seconds: the same loot source again this soon is the same window, not a new catch
 F.FF_ADDON = "ForeverFishing"
 F.FF_COMMAND = "/fish"
+F.FF_JOURNAL = "journal"  -- argument passed to /fish so it opens the Fishing Journal directly
+F.FF_URL = "https://www.curseforge.com/wow/addons/forever-fishing"  -- Forever Fishing on CurseForge (project 1708816), shown as credit
 
 local db, last
 local castSerial, recordedCasts = 0, {}
@@ -362,12 +364,12 @@ function F.ShowLink(itemID)
   return itemID ~= nil and F.FFLoaded() and F.FFHandler() ~= nil and F.IsFish(itemID)
 end
 
--- Runs Forever Fishing's /fish. Returns true when it ran.
+-- Runs Forever Fishing's /fish journal (opens its Fishing Journal). Returns true when it ran.
 function F.OpenFF()
   if not F.FFLoaded() then return false end
   local fn = F.FFHandler()
   if not fn then return false end
-  local ok = pcall(fn, "")
+  local ok = pcall(fn, F.FF_JOURNAL)
   return ok
 end
 
@@ -378,7 +380,10 @@ function F.AddTooltip(tooltip, itemID)
   tooltip:AddLine("Fishing (Dwarf Explorer's Bible):", 0.4, 0.8, 1)
   for i = 1, math.min(4, #rows) do tooltip:AddLine("  " .. F.Text(rows[i]), 0.85, 0.85, 0.85, true) end
   if #rows > 4 then tooltip:AddLine(("  +%d more"):format(#rows - 4), 0.6, 0.6, 0.6) end
-  if F.ShowLink(itemID) then tooltip:AddLine("Open in Forever Fishing: " .. F.FF_COMMAND .. " (or the Fishing button in DEB)", 0.5, 0.5, 0.5, true) end
+  if F.ShowLink(itemID) then
+    tooltip:AddLine("Open in Forever Fishing: " .. F.FF_COMMAND .. " " .. F.FF_JOURNAL .. " (or the Fishing button in DEB)", 0.5, 0.5, 0.5, true)
+    tooltip:AddLine("Forever Fishing by Hamish336: " .. F.FF_URL, 0.5, 0.5, 0.5, true)
+  end
   return true
 end
 

@@ -1,3 +1,7 @@
+## Unreleased
+
+- The Fishing button on caught fish, and the fish tooltip line, now open Forever Fishing's Fishing Journal with its `/fish journal` command instead of plain `/fish`. The button tooltip and fish tooltip also show Forever Fishing's CurseForge link as credit: https://www.curseforge.com/wow/addons/forever-fishing. As before, the button only appears when Forever Fishing is installed and its `/fish` is registered.
+
 ## 1.8.0
 
 - Fix: fishing catches at a pool were not recorded against the pool. DEB only took the pool from the loot window's source object, but when you fish the source is your Fishing Bobber (or nothing), so every catch was filed as "Open water" and the pool hover found nothing. Now a catch goes to the pool you last pointed at in the zone (within 10 minutes), a pool DEB hasn't named takes the name of the pool you pointed at and keeps it, and with no pool known the catch is "Open water, <zone>". A bobber window now counts as fishing even if IsFishingLoot() is false when the window is read.
