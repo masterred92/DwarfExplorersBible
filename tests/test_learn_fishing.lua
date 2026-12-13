@@ -196,14 +196,16 @@ M.check(#SD.Decode(bad).fish == 0, "an item seen more often than the catches is 
 M.check(not F.ShowLink(6303), "not loaded: nothing fishing-related")
 M.loaded = { ForeverFishing = true }
 M.check(not F.ShowLink(6303) and not F.OpenFF(), "loaded but no /fish registered: no link")
-local ran = 0
+local ran, lastMsg = 0, nil
 SLASH_TESTFISH1 = "/fish"
-SlashCmdList.TESTFISH = function() ran = ran + 1 end
+SlashCmdList.TESTFISH = function(msg) ran = ran + 1; lastMsg = msg end
 M.check(F.ShowLink(6303) and not F.ShowLink(2589), "loaded: link on fish only")
 M.check(F.OpenFF() and ran == 1, "OpenFF runs /fish")
+M.check(lastMsg == "journal", "OpenFF passes journal so /fish opens the Fishing Journal")
 tipLines = {}
 RM.AddTooltipLines(GameTooltip, 6303, false)
-M.check(has(tipLines, "Open in Forever Fishing: /fish"), "fish tooltip names /fish when Forever Fishing is installed")
+M.check(has(tipLines, "Open in Forever Fishing: /fish journal"), "fish tooltip names /fish journal when Forever Fishing is installed")
+M.check(has(tipLines, "Forever Fishing by Hamish336: https://www.curseforge.com/wow/addons/forever-fishing"), "fish tooltip credits Forever Fishing with its CurseForge link")
 SlashCmdList.TESTFISH = function() error("boom") end
 M.check(F.OpenFF() == false, "an error in /fish is caught")
 M.done("Learn and fishing (1.6.0)")

@@ -870,11 +870,11 @@ local function buildMaterials(mp)
   sources:SetSize(84, 22); sources:SetPoint("TOPRIGHT", -14, -LAYOUT.navTop); sources:SetText("Sources")
   sources:SetScript("OnClick", function() SlashCmdList.KENNYDWARFEXPLORERSBIBLE("sources") end)
   tip(sources, { "Price sources", "Shows the current provider order in chat. Prices are estimates, not completed sales." })
-  -- Shown only for a fish when Forever Fishing is installed: runs its /fish command.
+  -- Shown only for a fish when Forever Fishing is installed: runs its /fish journal command.
   local ff = CreateFrame("Button", nil, mp, "UIPanelButtonTemplate")
   ff:SetSize(70, 22); ff:SetPoint("RIGHT", sources, "LEFT", -6, 0); ff:SetText("Fishing")
   ff:SetScript("OnClick", function() if ns.Fishing then ns.Fishing.OpenFF() end end)
-  tip(ff, { "Open in Forever Fishing", "Runs Forever Fishing's /fish command." })
+  tip(ff, { "Open in Forever Fishing", "Opens Forever Fishing's Fishing Journal (/fish journal).", "Forever Fishing by Hamish336: " .. ns.Fishing.FF_URL })
   ff:Hide()
   win.ffBtn = ff
   rule(mp, -LAYOUT.navRule)
