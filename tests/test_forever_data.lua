@@ -210,4 +210,15 @@ M.check(reagentsOf(bySpell(1252344))[251291] == 16, "Enriched Thorium Breastplat
 local stealth = reagentsOf(bySpell(1266940))
 M.check(stealth[15994] == 2 and stealth[16204] == 2 and stealth[15992] == 2 and not stealth[7082],
   "Stealthman 52: 2 Thorium Widget, 2 Illusion Dust, 2 Dense Blasting Powder")
+-- 1.8.2: the Dec 11 Alchemy hotfix (Flask of the Titans now 20 Gromsblood and 6 Stonescale Oil; five recipes take a Crystal Vial).
+local flask = reagentsOf(bySpell(17635))
+M.check(bySpell(17635).prof == "Alchemy" and flask[8846] == 20 and flask[13423] == 6 and flask[13468] == 1 and flask[8925] == 1,
+  "Flask of the Titans: 20 Gromsblood, 6 Stonescale Oil, 1 Black Lotus, 1 Crystal Vial")
+local vialSwaps = { 1251734, 1251740, 1251747, 1250786, 1250787 }
+local swapped = 0
+for _, spell in ipairs(vialSwaps) do
+  local g = reagentsOf(bySpell(spell))
+  if g[8925] == 1 and not g[18256] then swapped = swapped + 1 end
+end
+M.check(swapped == 5, "five recipes take a Crystal Vial instead of an Imbued Vial: " .. swapped)
 M.done("Forever data")
