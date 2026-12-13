@@ -1,5 +1,8 @@
-## Unreleased
+## 1.8.2
 
+- Recipe data refreshed from the latest server hotfixes for build 1.60.1.71346: 26 Alchemy recipes have new reagent counts. The four Flasks (Titans, Distilled Wisdom, Supreme Power, Chromatic Resistance) now take 20 of their first herb and 6 of their second reagent instead of 30 and 10 (Flask of the Titans: 20 Gromsblood and 6 Stonescale Oil), and 21 other potions and elixirs take one reagent less (Greater Mageblood Elixir, Major Mana Potion, Mighty Rage Potion and others). Five recipes (Elixir of the Owl, Elixir of Sages, Major Spellblasting Potion, Major Frenzy Potion, Major Mender's Potion) now take a Crystal Vial instead of an Imbued Vial. The recipe total is unchanged (2,091).
+- Community drop rates refreshed from the Forever Drop Tables contributors' latest snapshot (CC BY-SA 4.0): 206 crafting materials (was 199) and 6,245 mob and material pairs (was 5,557).
+- Zones.lua is rebuilt for build 71346; no zone changed.
 - The Fishing button on caught fish, and the fish tooltip line, now open Forever Fishing's Fishing Journal with its `/fish journal` command instead of plain `/fish`. The button tooltip and fish tooltip also show Forever Fishing's CurseForge link as credit: https://www.curseforge.com/wow/addons/forever-fishing. As before, the button only appears when Forever Fishing is installed and its `/fish` is registered.
 
 ## 1.8.0
