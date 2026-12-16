@@ -35,8 +35,8 @@ local function tooltipFor(id)
   return table.concat(tipLines, "\n")
 end
 
-M.check(D.build == "1.60.1.71346", "data stamped with its client build")
-M.check(#RM.recipes == 2091, "2,091 bundled recipes (2,090 in 1.2.0): " .. #RM.recipes)
+M.check(D.build == "1.60.1.71427", "data stamped with its client build")
+M.check(#RM.recipes == 2097, "2,097 bundled recipes (2,091 in 1.8.2): " .. #RM.recipes)
 
 -- 1. Herbalism, Skinning and Fishing camp crafts (skill levels after the hotfix).
 local camp = {
@@ -221,4 +221,30 @@ for _, spell in ipairs(vialSwaps) do
   if g[8925] == 1 and not g[18256] then swapped = swapped + 1 end
 end
 M.check(swapped == 5, "five recipes take a Crystal Vial instead of an Imbued Vial: " .. swapped)
+-- 1.8.3: build 1.60.1.71427 adds six skill-315 recipes, one per profession, each taught by its own recipe item.
+local new315 = {
+  { 1277779, "Alchemy", 266132, "Recipe: Blessed Moonwell Water", 266144, { [266138] = 1, [13468] = 12, [13463] = 32 } },
+  { 1277780, "Blacksmithing", 266133, "Plans: Dark Iron Brazier", 266145, { [266139] = 1, [12360] = 12, [11371] = 8 } },
+  { 1277781, "Enchanting", 266134, "Formula: Wisplight Lantern", 266146, { [266140] = 1, [20725] = 12, [16203] = 8 } },
+  { 1277782, "Engineering", 266135, "Schematic: Moongazer's Lens", 266147, { [266141] = 1, [16006] = 12, [16000] = 4, [7191] = 5 } },
+  { 1277783, "Leatherworking", 266136, "Pattern: Drums of Glory", 266149, { [266142] = 1, [15407] = 12, [8170] = 48 } },
+  { 1277784, "Tailoring", 266137, "Pattern: Shroud of Stars", 266150, { [266143] = 1, [14342] = 12, [14048] = 32 } },
+}
+for _, e in ipairs(new315) do
+  local r = bySpell(e[1])
+  local g = reagentsOf(r or { reagents = {} })
+  local ok = r ~= nil and r.prof == e[2] and r.skill == 315 and r.product == e[5]
+  local extra = 0
+  for id, n in pairs(g) do if e[6][id] ~= n then extra = extra + 1 end end
+  for id, n in pairs(e[6]) do if g[id] ~= n then extra = extra + 1 end end
+  M.check(ok and extra == 0, (RM.Name(e[5]) or "?") .. ": " .. e[2] .. " 315 with its build 71427 reagents")
+  M.check(D.teach[e[3]] == e[1] .. ";300" and D.names[e[3]] == e[4], e[4] .. " teaches spell " .. e[1])
+end
+local taught = 0
+for _ in pairs(D.teach) do taught = taught + 1 end
+M.check(taught == 1595, "1,595 recipe items (1,589 in 1.8.2 plus the six new ones): " .. taught)
+M.check(D.teach[274049] == "1293088;125" and D.names[274049] == "Schematic: 9-60 Battery Pack",
+  "Schematic: 9-60 Battery Pack (hotfix-only item) is still a recipe item")
+M.check(D.teach[288206] == "11447;180" and D.names[288206] == "Recipe: Draught of Water Walking",
+  "Recipe: Draught of Water Walking (hotfix-only item) is still a recipe item")
 M.done("Forever data")

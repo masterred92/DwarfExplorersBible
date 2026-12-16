@@ -1,3 +1,9 @@
+## 1.8.3 (2026-12-16)
+
+- Recipe data rebuilt from the build 1.60.1.71427 client tables and that build's server hotfixes. Six new skill-315 recipes are added, one per profession: Blessed Moonwell Water (Alchemy), Dark Iron Brazier (Blacksmithing), Wisplight Lantern (Enchanting), Moongazer's Lens (Engineering), Drums of Glory (Leatherworking) and Shroud of Stars (Tailoring), each taught by its own recipe item. The recipe total goes from 2,091 to 2,097, and recipe items from 1,589 to 1,595. The other 2,091 recipes are unchanged.
+- Community drop rates refreshed from the Forever Drop Tables contributors' latest snapshot (CC BY-SA 4.0): 215 crafting materials (was 206) and 6,976 mob and material pairs (was 6,245).
+- Zones.lua is rebuilt for build 71427; no zone changed.
+
 ## 1.8.2
 
 - Recipe data refreshed from the latest server hotfixes for build 1.60.1.71346: 26 Alchemy recipes have new reagent counts. The four Flasks (Titans, Distilled Wisdom, Supreme Power, Chromatic Resistance) now take 20 of their first herb and 6 of their second reagent instead of 30 and 10 (Flask of the Titans: 20 Gromsblood and 6 Stonescale Oil), and 21 other potions and elixirs take one reagent less (Greater Mageblood Elixir, Major Mana Potion, Mighty Rage Potion and others). Five recipes (Elixir of the Owl, Elixir of Sages, Major Spellblasting Potion, Major Frenzy Potion, Major Mender's Potion) now take a Crystal Vial instead of an Imbued Vial. The recipe total is unchanged (2,091).
