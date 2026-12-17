@@ -66,15 +66,41 @@ local function zoneOf(cid)
   return best
 end
 
--- "Dropped by <mob>, <zone>: 1 in 40 looted corpses" for every mob DEB has seen drop the item.
-function L.DropLines(item)
+-- Mobs DEB itself has seen drop the item (you, or Bible users who shared), most likely first.
+local function seenDrops(item)
   local out, Dr = {}, ns.Drops
   for _, row in ipairs(Dr and Dr.SourcesOf(item).rows or {}) do
-    if (row.seen or 0) > 0 then
-      local z = zoneOf(row.cid)
-      out[#out + 1] = ("Dropped by %s%s: %d in %d looted corpses"):format(Dr.MobName(row.cid), z and (", " .. z) or "", row.seen, row.loots)
-    end
+    if (row.seen or 0) > 0 and not row.community then out[#out + 1] = row end
   end
+  return out
+end
+
+local function dropText(prefix, row)
+  local z = zoneOf(row.cid)
+  return ("%s%s%s: %d in %d looted corpses"):format(prefix, ns.Drops.MobName(row.cid), z and (", " .. z) or "", row.seen, row.loots)
+end
+
+-- "Dropped by <mob>, <zone>: 1 in 40 looted corpses" for every mob DEB has seen drop the item.
+function L.DropLines(item)
+  local out = {}
+  for _, row in ipairs(seenDrops(item)) do out[#out + 1] = dropText("Dropped by ", row) end
+  return out
+end
+
+-- "Community: dropped by <mob>: 1 in 40 looted corpses" for mobs the Forever Drop Tables community saw drop a
+-- recipe item, most likely first. A mob DEB has seen drop it already is left out (its own line comes first).
+function L.CommunityDropLines(item)
+  local out, seen = {}, {}
+  for _, row in ipairs(seenDrops(item)) do seen[row.cid] = true end
+  local rows = {}
+  for _, row in ipairs(ns.DropReference and ns.DropReference.RecipeSources(item) or {}) do
+    if not seen[row.cid] then rows[#rows + 1] = row end
+  end
+  table.sort(rows, function(a, b)
+    if a.seen * b.loots ~= b.seen * a.loots then return a.seen * b.loots > b.seen * a.loots end
+    return a.cid < b.cid
+  end)
+  for _, row in ipairs(rows) do out[#out + 1] = dropText("Community: dropped by ", row) end
   return out
 end
 
@@ -87,6 +113,9 @@ function L.Observed(item)
       C.Money(v.price), v.limited and " (limited stock)" or "")
   end
   for _, line in ipairs(L.DropLines(item)) do out[#out + 1] = line end
+  if L.IsRecipeItem(item) then
+    for _, line in ipairs(L.CommunityDropLines(item)) do out[#out + 1] = line end
+  end
   for _, r in ipairs(T and T.FoundIn(item) or {}) do out[#out + 1] = "Found in: " .. T.FoundText(r) end
   local finds = {}
   for zone, items in pairs(W and W.AllGather() or {}) do
@@ -116,12 +145,16 @@ local function classicConfirmed(item)
   end
   local Dr = ns.Drops
   for _, row in ipairs(Dr and Dr.SourcesOf(item).rows or {}) do
-    if (row.seen or 0) > 0 and tostring(Dr.MobName(row.cid)):lower() == name then return true end
+    if (row.seen or 0) > 0 and not row.community and tostring(Dr.MobName(row.cid)):lower() == name then return true end
+  end
+  for _, row in ipairs(ns.DropReference and ns.DropReference.RecipeSources(item) or {}) do
+    if Dr and tostring(Dr.MobName(row.cid)):lower() == name then return true end
   end
   return false
 end
 
--- Lines for one recipe item: Forever observations first, else "Source not confirmed yet"; then the Classic hint,
+-- Lines for one recipe item: Forever observations first (DEB's own, then community Drop Tables drops), else
+-- "Source not confirmed yet"; then the Classic hint,
 -- unless a Forever observation already names the same vendor or mob.
 function L.ItemLines(item)
   local out = L.Observed(item)
