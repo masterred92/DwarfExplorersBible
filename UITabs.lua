@@ -1027,6 +1027,7 @@ if ns.Dungeons then
     if e.gain then line(("%+.1f weighted points · %s · %s"):format(e.gain,d.profile,d.mode)) end
     if e.check then line(e.check) end
     local r=e.nextItem
+    if P.Status():find("uncached") then line("Partial data. Longevity bonus paused until Retry succeeds.") end
     if r then line((e.span==0 and "Alternative" or "Next known upgrade").." · L"..r.level.." "..r.name.." · "..r.zone)
     else line("No known 10% step up. Lifespan unknown.") end
     local scroll,label=P.Enchant(e.slot,d.profile,d.mode)
@@ -1072,7 +1073,8 @@ if ns.Dungeons then
     end
     d.summary:SetText(#groups.." dungeons · "..status.." · "..d.rec.class.." · Estimates, not guaranteed BiS")
     d.list.entries=entries
-    d.list.emptyText="No results yet. Try All, clear the slot or increase the target level."
+    d.list.emptyText=status:find("^Loading") and "Checking equipment and dungeon sources..."
+      or "No results yet. Try All, clear the slot or increase the target level."
     fillSlots(d.list)
   end
   local function reset()

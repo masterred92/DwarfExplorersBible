@@ -147,7 +147,7 @@ local function inspect(x)
   x.stats=E.stats(x.link)
   if x.kind==2 and C_TooltipInfo and C_TooltipInfo.GetHyperlink and x.link then
     local ok,t=pcall(C_TooltipInfo.GetHyperlink,x.link)
-    if ok and C.Safe(t) and C.Safe(t.lines) then
+    if ok and type(C.Safe(t))=="table" and type(C.Safe(t.lines))=="table" then
       for _,line in ipairs(t.lines) do
         local s=C.Safe(line.leftText)
         if type(s)=="string" then
@@ -187,7 +187,7 @@ local function batch()
     return
   end
   running=false
-  if M.RefreshTab then M.RefreshTab("dungeons") end
+  if M.RefreshCurrent then M.RefreshCurrent() end
 end
 function P.Load(retry)
   if running or C.InCombat() then return end
@@ -221,7 +221,7 @@ local function swap(x,gear,categories,values)
   if x.category and (categories[x.category] or 0)-(old and old.category==x.category and 1 or 0)>=x.limit then
     return slot,nil,"Unique conflict"
   end
-  if old and not values[slot] then return slot,nil,"Check equipped" end
+  if old and (not values[slot] or values[slot]<=0) then return slot,nil,"Check equipped" end
   return slot,old
 end
 local function earlier(a,b)
@@ -241,6 +241,7 @@ local function owned(rec,id)
   if (rec.bank or {})[id] and rec.bank[id]>0 then return "Bank" end
 end
 function P.Plan(rec,spec,mode,level,items,locations)
+  if not items and (running or #queue>0) then return {},P.Status() end
   local gear,cats,values,worn,rows,pool={},{},{},{},{},{}
   if rec.gear then
     gear,cats=E.equipped(rec)
@@ -286,7 +287,7 @@ function P.Plan(rec,spec,mode,level,items,locations)
     e.span=nextItem and math.max(0,nextItem.level-level)
     e.priority=e.gain or -100000
     if mode=="Levelling" and e.gain and e.gain>0 and e.span then
-      e.priority=e.gain*(1+math.min(e.span,12)/20)
+      if items or missing==0 then e.priority=e.gain*(1+math.min(e.span,12)/20) end
     end
     e.right1=e.have or e.check or (e.gain and ("%+.1f pts"):format(e.gain)) or "Inspect effect"
     e.right2=e.span and (e.span==0 and "Better available" or "~"..e.span.." levels") or "Next unknown"

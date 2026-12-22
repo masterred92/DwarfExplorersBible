@@ -87,7 +87,18 @@ IsInInstance=function() return false,"none" end
 P.Observe({[999991]=guid})
 ok(not M.Settings().dungeonFinds,"world ignored")
 IsInInstance=function() return true,"party" end
-P.Observe({[999991]=guid})
+GetNumLootItems=function() return 1 end
+GetLootSlotInfo=function() return 1,"New equipment",1 end
+GetLootSlotType=function() return 1 end
+GetLootSlotLink=function() return "item:999991" end
+GetLootSourceInfo=function() return guid,1,"Creature-0-1-2-3-639-ABC",1 end
+ns.Drops.OnLootOpened(false)
+ok(not M.Settings().dungeonFinds,"ambiguous sources ignored")
+GetLootSourceInfo=function() return guid,1 end
+ns.Loot.Ready()
+GetNumLootItems=function() return 0 end
+ns.Drops.OnLootOpened(false)
+ns.Loot.Closed()
 P.Load()
 T.advance(3)
 list=P.Plan(me,"Frost","PvE",19)
@@ -106,4 +117,19 @@ for _,f in ipairs(T.frames) do
   end
 end
 ok(clicked,"visible loot row")
+ok(P.Enchant("Chest","Frost","PvP")==273559 and P.Enchant("Chest","Frost","PvE")==273558,"enchants")
+ok(P.Enchant("Main hand","Cat","PvE")==nil,"feral weapon")
+local weapon={slot=16,kind=2,stats={}}
+ok(not P.Score(weapon,"Arms","PvE"),"unknown weapon damage")
+weapon.dps=10
+ok(P.Score(weapon,"Arms","PvE")==50 and P.Score(weapon,"Cat","PvE")==0,"weapon damage")
+local oldStats=C_Item.GetItemStats
+C_Item.GetItemStats=function() return {} end
+ok(not P.Plan(me,"Frost","PvE",19)[1].gain,"unknown baseline")
+C_Item.GetItemStats=oldStats
+local oldInfo=C_Item.GetItemInfo
+C_Item.GetItemInfo=function() return nil end
+ok(#P.Plan(me,"Frost","PvE",19)==0,"missing gear is not empty")
+C_Item.GetItemInfo=oldInfo
+ok(#ns.Core.errors==0,"no trapped errors")
 io.write(("Dungeons: %d passed, %d zones, %d NPCs with samples, %d distinct raw IDs\n"):format(n,zones,bosses,count))
