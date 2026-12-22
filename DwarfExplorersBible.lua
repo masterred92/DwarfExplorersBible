@@ -100,6 +100,7 @@ function M.ScanTradeSkill()
       local sch = T.GetRecipeSchematic and T.GetRecipeSchematic(rid, false)
       local out = sch and C.SafeNumber(sch.outputItemID)
       if out then
+        if ns.Upgrades then ns.Upgrades.Learned(char, out, rid) end
         char.learned[out] = true; n = n + 1
         local pinfo = T.GetProfessionInfoByRecipeID and T.GetProfessionInfoByRecipeID(rid)
         local prof = pinfo and C.Safe(pinfo.parentProfessionName or pinfo.professionName) or "?"
@@ -647,6 +648,12 @@ local function standaloneClick()
   end
   return true
 end
+function API.GetCraftableUpgrades(key, ahead)
+  if not API.IsReady() or C.InCombat() or not ns.Upgrades then return {}, "unavailable" end
+  ns.Upgrades.Load()
+  local rows, status = ns.Upgrades.Rows(key, ahead)
+  return copy(rows), status
+end
 _G.DEB_API = API
 
 
@@ -1097,7 +1104,7 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
       "shared drop sources: " .. M.CountKeys(db.dropShares), "order " .. settings.sources,
       "characters " .. M.CountKeys(db.alts), "vendors " .. M.CountKeys(db.vendors.list), "shopping " .. M.CountKeys(db.shopping.items) })
   elseif lc == "help" then
-    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | treasure | gather | share on|off | sources | prefer <id> | order a,b,c | tooltip | altclick | integration auto|standalone|status | nativeprofit | chef | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
+    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | upgrades | treasure | gather | share on|off | sources | prefer <id> | order a,b,c | tooltip | altclick | integration auto|standalone|status | nativeprofit | chef | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
     Core.Print("/deb alts roster | craft | mats | tooltip | filter <name>|me | remove <name>")
     Core.Print("source ids: pricelog, auctionator, tsm, auctioneer, scan, baseline (always last)")
   else

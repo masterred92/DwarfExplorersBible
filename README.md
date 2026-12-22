@@ -1,6 +1,20 @@
 <p align="center"><img src="media/logo.png" alt="Dwarf Explorer's Bible logo" width="200"></p>
 
-# Dwarf Explorer's Bible (WoW: Forever) v1.9.1
+# Dwarf Explorer's Bible (WoW: Forever) v2.0.0
+
+## Find a crafted upgrade
+
+Open **Upgrades** or type `/deb upgrades`. Log in on each character, open unfiltered profession windows and visit the bank to update your records. Use the character button to cycle through your same-realm, same-faction roster. Each character needs a gear snapshot from this version.
+
+- **Known** shows possible upgrades you or an alt can craft. **Ready** means the crafter had the materials in their bags when last scanned. **Gather mats** means a bank visit or transfer may be needed. **Missing** shows shortages.
+- **Other players** lists tradable outputs from the catalogue when no eligible crafter is recorded. It cannot see who on the server knows the recipe.
+- **Upcoming** previews five levels by default. Set the range with `/deb upgrades 0` through `/deb upgrades 10`.
+- Hover for stat changes, material locations and estimated shortfall costs. Click to inspect the recipe. Shift-click adds one craft to Shopping, which recalculates what you need as you collect materials.
+- Use `/deb upgrades off` or `/deb upgrades on` to control chat alerts. Alerts wait for combat to end. Retry refreshes missing item data.
+
+Candidates fill empty slots or raise item level. Compare actual stats, training, unique effects and requirements before spending gold. Class and skill text checks use English tooltips. Some restrictions, alternate reagents and specializations may be unavailable. Equipment combinations that would displace both hands are omitted. Offline data can go stale. Equipment stays local.
+
+Integrations can call `DEB_API.GetCraftableUpgrades(characterKey, levelsAhead)` to get copied rows and a scan status. Omit the key for the current character. Check status and query again once item data loads.
 
 New in 1.9.1: `/deb alts` tracks crafting Legacy milestones at 150, 225 and 300; shopping and craft tooltips show craft cost vs buy price; `/deb chef` applies Master Chef's cooking yield.
 

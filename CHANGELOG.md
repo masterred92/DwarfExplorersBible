@@ -1,3 +1,10 @@
+## 2.0.0
+
+- Find potential crafted upgrades as you level. DEB names a recorded crafter or suggests a profession for tradable gear.
+- Use `/deb upgrades` to compare characters, preview the next five levels and see which materials to gather. Hover for stat changes, click for recipes or Shift-click to plan a craft in Shopping.
+- Open each alt's professions and bank to refresh saved information. Alerts can be turned off from the Upgrades tab.
+- Added read-only upgrade results for integrations. Existing saved data and Alt-click settings are preserved.
+
 ## 1.9.2
 
 - Public versioned DEB API for optional third-party addon integrations, item navigation and recipe snapshots.

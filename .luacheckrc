@@ -12,6 +12,6 @@ read_globals = { "C_Item", "C_Spell", "C_MerchantFrame", "GetMerchantNumItems", 
   "GetProfessions", "GetProfessionInfo", "JoinPermanentChannel", "LeaveChannelByName", "GetChannelName", "ChatFrame_RemoveChannel", "ChatFrame_AddMessageEventFilter", "NUM_CHAT_WINDOWS", "IsInInstance", "GetNumLootItems", "GetLootSlotInfo", "GetLootSlotLink", "GetLootSlotType", "GetLootSourceInfo", "IsFishingLoot", "UnitGUID", "UnitIsDead",
   "FauxScrollFrame_Update", "FauxScrollFrame_GetOffset", "FauxScrollFrame_SetOffset", "FauxScrollFrame_OnVerticalScroll",
   "IsShiftKeyDown", "UnitFullName", "GetNormalizedRealmName", "GetSubZoneText", "C_Map", "UnitLevel", "NUM_CHARACTER_BANK_SLOTS",
-  "UnitClass", "GetXPExhaustion", "IsResting", "RAID_CLASS_COLORS",
+  "GetInventoryItemID", "GetInventoryItemLink", "UnitClass", "GetXPExhaustion", "IsResting", "RAID_CLASS_COLORS",
   "AuctionHouseFrame", "ProfessionsFrame", "unpack",
   "DropTablesData", "KennyPriceLog", "KennyMatTooltip", "LibStub", "Auctionator", "TSM_API", "AucAdvanced" }

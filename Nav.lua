@@ -1,4 +1,4 @@
--- Nav.lua: the window's five tabs (Materials | Shopping | Seeds | Alts | Treasure) and their slash commands. The window code
+-- Nav.lua: the window's six tabs (Materials | Shopping | Seeds | Alts | Treasure | Upgrades) and their slash commands. The window code
 -- registers a handler with Nav.RegisterTabHandler(fn(tab)); Nav.ShowTab(tab) records the tab, opens the window and
 -- calls every handler. Until a handler is registered, the slash commands open the Materials window and print a
 -- one-line summary of the tab in chat.
@@ -8,9 +8,9 @@ local N = {}
 ns.Nav = N
 local RM = ns.RM
 
-N.TABS = { "materials", "shopping", "seeds", "alts", "treasure" }
-N.TITLES = { materials = "Materials", shopping = "Shopping", seeds = "Seeds", alts = "Alts", treasure = "Treasure" }
-N.SLASH = { materials = "materials", shop = "shopping", shopping = "shopping", seeds = "seeds", alts = "alts", treasure = "treasure" }
+N.TABS = { "materials", "shopping", "seeds", "alts", "treasure", "upgrades" }
+N.TITLES = { materials = "Materials", shopping = "Shopping", seeds = "Seeds", alts = "Alts", treasure = "Treasure", upgrades = "Upgrades" }
+N.SLASH = { materials = "materials", shop = "shopping", shopping = "shopping", seeds = "seeds", alts = "alts", treasure = "treasure", upgrades = "upgrades" }
 
 local current = "materials"
 local handlers = {}
@@ -62,6 +62,7 @@ end
 function N.Slash(word, arg)
   local tab = N.SLASH[word]
   arg = arg or ""
+  if tab == "upgrades" and arg ~= "" then return ns.Upgrades.Command(arg) end
   if tab == "shopping" and arg ~= "" then
     local S = ns.Shopping
     local lc = arg:lower()
