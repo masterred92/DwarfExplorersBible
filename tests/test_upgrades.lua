@@ -68,6 +68,29 @@ alt.gear,alt.class,alt.level={},me.class,20
 local found=false
 for _,e in ipairs(U.Rows("TestRealm-Horde-Silk")) do if e.itemID==2 and e.source=="Self" then found=true end end
 T.check(found,"alt can make its own BoP")
+local before=#T.prints
+T.fire("BAG_UPDATE_DELAYED")
+T.advance(0.6)
+me.bags[50]=2
+T.advance(1)
+T.check(#T.prints==before+1 and T.prints[#T.prints]:find("Materials found"),"materials become available")
+T.fire("BAG_UPDATE_DELAYED")
+T.advance(2)
+T.check(#T.prints==before+1,"no repeated materials notice")
+U.Command("off")
+T.fire("PLAYER_LEVEL_UP",23)
+T.advance(2)
+T.check(me.lastUpgradeLevel==20,"alerts can be muted")
+U.Command("on")
+T.advance(2)
+T.check(me.lastUpgradeLevel==20,"muted levels are not replayed")
+local old=me.gear
+T.combat=true
+U.Snapshot()
+T.check(me.gear==old,"combat preserves snapshot")
+T.combat=false
+C_Item.GetItemInfo=function() return nil end
+T.check(#U.Rows()==0,"uncached worn gear is never an empty slot")
 ns.Nav.ShowTab=function(tab) T.check(tab=="shopping","opens shopping") end
 U.Shop(by[1])
 T.check(ns.Shopping.Row(50).need==4,"shopping tracks full requirement")

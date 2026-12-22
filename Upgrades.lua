@@ -109,7 +109,11 @@ local function compare(x,gear,categories)
   local old=gear[s]
   if old and old.ilvl>=x.ilvl then return end
   for _,g in pairs(gear) do if g.id==x.id then return end end
-  local k,n=unique(x.id)
+  if not x.checkedUnique then
+    x.category,x.maxUnique=unique(x.id)
+    x.checkedUnique=true
+  end
+  local k,n=x.category,x.maxUnique
   if k and (categories[k] or 0)-(old and old.category==k and 1 or 0)>=n then return end
   return s,old
 end
@@ -136,7 +140,7 @@ function U.Load(retry)
   if #waiting==0 or scanned~=#M.recipes then
     scanned,missing,waiting=#M.recipes,0,{}
     for id in pairs(M.byProduct) do
-      if not items[id] and not M.IsHidden(id) then
+      if not items[id] and not M.IsHidden(id) and id>0 then
         local loc
         if C_Item.GetItemInfoInstant then
           local ok,_,_,_,v=pcall(C_Item.GetItemInfoInstant,id)
@@ -177,7 +181,7 @@ local function materials(r,who,chars,cache)
   return mats,short,move
 end
 function U.Range() return math.min(10,math.max(0,tonumber(M.Settings().upgradeRange) or 5)) end
-function U.Rows(key,ahead)
+function U.Rows(key,ahead,knownOnly)
   local out,chars,target,cache={},{},nil,{}
   if C.InCombat() then return out,"Paused in combat" end
   for _,ch in ipairs(ns.Alts.Characters()) do
@@ -219,7 +223,7 @@ function U.Rows(key,ahead)
               known=true
             end
           end
-          if not known and transferable(x) then add(r,x,level,s,old) end
+          if not known and not knownOnly and transferable(x) then add(r,x,level,s,old) end
         end
       end
     end
@@ -232,7 +236,7 @@ function U.Rows(key,ahead)
     if a.itemID~=b.itemID then return a.itemID<b.itemID end
     return a.crafter<b.crafter
   end)
-  local status=running and ("Scanning · "..#waiting.." left") or missing>0 and (missing.." uncached · Retry") or "Scan complete"
+  local status=not (C_Item and C_Item.GetItemInfo) and "Item data unavailable" or running and ("Scanning · "..#waiting.." left") or missing>0 and (missing.." uncached · Retry") or "Scan complete"
   return out,status.." · Gear "..M.Ago(C.Now()-(rec.gearAt or 0)).." old"
 end
 
@@ -278,6 +282,7 @@ local pendingLevel,newRecipes,bagChange,queued,ready,tries=nil,{},false,false,ni
 local function enabled() return M.Settings() and M.Settings().upgradeAlerts~=false end
 function U.Learned(rec,id,rid)
   rec.upgradeSpells=rec.upgradeSpells or {}
+  if not C.SafeNumber(rid) then return end
   if not rec.upgradeSpells[rid] and not rec.learned[id] and rec.upgradeScanned then newRecipes[id]=true end
   rec.upgradeSpells[rid]=true
   if not rec.upgradeScanned and C_Timer and C_Timer.After and not U.scanQueued then
@@ -287,19 +292,21 @@ function U.Learned(rec,id,rid)
 end
 local function notify(row,target,why)
   local rec=M.Char()
-  rec.upgradeNotices=rec.upgradeNotices or {}
+  if not rec.upgradeNotices or rec.noticeLevel~=rec.level then
+    rec.upgradeNotices,rec.noticeLevel={},rec.level
+  end
   local key=target.key.."/"..row.itemID.."/"..why
   if rec.upgradeNotices[key] then return end
   rec.upgradeNotices[key]=true
   Core.Print(("%s · %s for %s (%s) · %s · %s · /deb upgrades"):format(
-    why,row.name,target.name,row.right1,row.who and (row.crafter.." knows "..row.r.prof.." recipe") or row.crafter,row.right2))
+    why,row.name,target.name,row.right1,row.who and (row.crafter.." can craft it ("..row.r.prof..")") or row.crafter,row.right2))
   return true
 end
 local function evaluate()
   if not enabled() or C.InCombat() or not M.Char().gear then return end
   local me=M.Char()
   if pendingLevel then me.level=pendingLevel end
-  local rows,status=U.Rows(nil,0)
+  local rows,status=U.Rows(nil,0,not pendingLevel)
   if (missing>0 or status:find("^Loading")) and tries<3 and C_Timer and C_Timer.After then
     tries=tries+1
     C_Timer.After(1.5,function() U.Load(true) end)
@@ -320,7 +327,7 @@ local function evaluate()
   if not announced and next(newRecipes) then
     for _,ch in ipairs(roster) do
       if ch.isMe or ch.mailable then
-        local list=ch.isMe and rows or U.Rows(ch.key,0)
+        local list=ch.isMe and rows or U.Rows(ch.key,0,true)
         for _,e in ipairs(list) do
           if newRecipes[e.itemID] and e.who==M.CharKey() then
             announced=notify(e,ch,"Recipe discovered")
