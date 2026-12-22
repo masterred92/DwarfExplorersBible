@@ -1,3 +1,9 @@
+## 1.9.2
+
+- Public versioned DEB API for optional third-party addon integrations, item navigation and recipe snapshots.
+- Registered integrations can request Alt-click ownership; players can override with `/deb integration standalone` or restore automatic handling with `/deb integration auto`.
+- Developer documentation and regression tests added. Existing saved data is preserved.
+
 ## 1.9.1
 
 - `/deb alts` roster tracks crafting Legacy milestones at 150, 225 and 300 for Alchemy, Blacksmithing, Enchanting, Engineering, Leatherworking and Tailoring. The roster line shows completed marks and the closest next mark across your characters.
