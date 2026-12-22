@@ -1,9 +1,9 @@
 -- The Guide window (1.3.0 layout, from UI Bot's tabbed spec): a title bar
--- with the search box, five tabs (Materials | Shopping | Seeds | Alts | Treasure, Nav.lua), and one pane per tab. This file
+-- with the search box, six tabs (Materials | Shopping | Seeds | Alts | Treasure | Upgrades, Nav.lua), and one pane per tab. This file
 -- builds the window, the tab bar and the Materials pane: Back + breadcrumb, the picked material with its price and
 -- price-source badge, the fixed 38 px "Right Here / Nearest Spot" card, "Show only" filters (Make now) and the
 -- Best skill-up sort, one row per recipe, the crafting chain strip, and the mobs it drops from (Drops.lua).
--- The other four panes are in UITabs.lua (M.RegisterPane).
+-- The other five panes are in UITabs.lua (M.RegisterPane).
 -- LAYOUT.STRIP_MODE "hover" (default, Kenny Nov 20): one click opens a row; the strip follows the row you point at
 -- and stays on it after the mouse leaves. "click": the first click puts a row in the strip, a second click opens it.
 -- Combat: nothing here is a protected frame, and still no SetPoint / SetSize / SetWidth / SetHeight runs while
@@ -17,7 +17,7 @@ local LAYOUT = {
   width = 660, height = 702,             -- 1.2.0's 632 + 30 (tab bar) + 40 (callout card)
   bg = { 0.05, 0.04, 0.02, 1 },          -- opaque (Kenny's pick); the old window was 0.94 over a tooltip texture
   STRIP_MODE = "hover",                  -- "hover" or "click" (see the top of this file)
-  tabTop = 38, tabH = 26, tabW = 120, tabGap = 8, tabRule = 68,   -- 5 x 120 + 4 x 8 = 632 px
+  tabTop = 38, tabH = 26, tabW = 102, tabGap = 4, tabRule = 68,   -- 6 x 102 + 5 x 4 = 632 px
   navTop = 72, navRule = 98, headerTop = 102,
   cardTop = 154, cardH = 38,             -- Right Here / Nearest Spot card: fixed height, never resized
   filtersTop = 198, hintTop = 223,       -- the grey hint under the filters sits in its own 14 px slot
@@ -325,6 +325,11 @@ local function buildList()
   end
   state.total = #all
   state.list = M.FilterList(all, M.Settings())
+  if state.advisor and state.mode=="made" then
+    for _,e in ipairs(all) do
+      if e.r==state.advisor then state.list={e}; break end
+    end
+  end
   -- Keep the row in the strip if it's still listed. Click mode starts on the most profitable row (the list is
   -- best-first); hover mode starts on the page item's own chain.
   local keep
@@ -333,6 +338,7 @@ local function buildList()
 end
 
 function M.SetFilter(key, on)
+  state.advisor=nil
   local s = M.Settings()
   if not s then return end
   s[key] = on and true or false
@@ -501,6 +507,7 @@ function M.ShopRow(e)
 end
 
 local KEYS = {
+  upgrades = "Click for recipe  ·  Shift-click for Shopping  ·  Hover for stat changes and material locations.",
   materials = "Colours:  |cffff8040orange|r skill too low   |cffffff00yellow|r / |cff40bf40green|r skill-up   |cff808080grey|r no skill-up",
   shopping = "Tick a line when you have it. Vendors and alts come first, so you spend less at the AH.",
   seeds = "Information only: DEB never plants or uses anything for you.",
@@ -619,6 +626,7 @@ local function rowTooltip(row)
 end
 
 function M.Navigate(id, push)
+  state.advisor=nil
   if push and state.id and state.id ~= id then state.history[#state.history + 1] = state.id end
   state.id, state.offset, state.mode, state.selected = id, 0, "uses", nil
   if #(M.byReagent[id] or {}) == 0 and #(M.byProduct[id] or {}) > 0 then state.mode = "made" end
@@ -810,6 +818,7 @@ end
 
 -- Tabs ------------------------------------------------------------------------------------------
 local TAB_TIPS = {
+  upgrades = "Compare crafted gear for this character or an alt, now and in upcoming levels.",
   materials = "What a material crafts into, what it's worth and where to get it.",
   shopping = "Your shopping list: vendor first, then your alts, then the Auction House.",
   seeds = "Herb seeds, the Greenhouse and the Seed Hybridizer in your bags and bank.",

@@ -606,3 +606,111 @@ M.RegisterPane("treasure", {
 })
 
 function M.PaneLists() return { shopping = shop.list, seeds = seeds.list, alts = alts.list, treasure = treasure.list } end
+
+-- Crafting Advisor
+local U=ns.Upgrades
+local gear={filter="known"}
+local function gearTip(e,b)
+  GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
+  if GameTooltip.SetHyperlink and e.link then GameTooltip:SetHyperlink(e.link) else GameTooltip:AddLine(e.name) end
+  local function line(s) GameTooltip:AddLine(s,0.85,0.85,0.85,true) end
+  line(e.line2.." · "..e.right1)
+  line(e.old and ("Replacing "..e.old.name.." (ilvl "..e.old.ilvl..")") or "Currently empty")
+  line(U.Diff(e))
+  if e.seen then line("Crafter last seen "..M.Ago(C.Now()-e.seen).." ago")
+  else line("Tradable recipe output. No known crafter recorded.") end
+  local cost,complete=0,true
+  for _,g in ipairs(e.mats) do
+    line(g.n.." "..M.Name(g.id).." · "..(g.short>0 and ("missing "..g.short) or "covered"))
+    if g.where~="" then line(g.where) end
+    if not g.trade then line("Binding unknown or restricted. Only crafter stock counted.") end
+    local p=M.BuyPrice(g.id)
+    if p then cost=cost+p*g.short elseif g.short>0 then complete=false end
+  end
+  line(complete and ("Estimated missing materials ~"..C.Money(cost)) or "Missing material prices incomplete")
+  local tools=M.Tools(e.r)
+  if tools then line("Tools · "..table.concat(tools,", ")) end
+  line("Potential upgrade only. Verify training, equip requirements and saved bank counts.")
+  line("Click for recipe · Shift-click to plan one craft in Shopping")
+  GameTooltip:Show()
+end
+local function gearClick(e)
+  if C.InCombat() then return end
+  if IsShiftKeyDown and IsShiftKeyDown() then U.Shop(e); return end
+  M.Open(e.itemID)
+  M.State().mode,M.State().advisor="made",e.r
+  M.Refresh()
+end
+local function targets()
+  local chars,pos={},1
+  for _,ch in ipairs(ns.Alts.Characters()) do
+    if ch.isMe or ch.mailable then
+      chars[#chars+1]=ch
+      if ch.key==gear.key then pos=#chars end
+    end
+  end
+  return chars,pos
+end
+local function refreshGear()
+  if not gear.list then return end
+  local chars,pos=targets()
+  local ch=chars[pos]
+  if not ch then return end
+  gear.key=ch.key
+  gear.target:SetText(ch.name.." · "..(ch.rec.level or "?").." >")
+  gear.alert:SetText(M.Settings().upgradeAlerts==false and "Alerts off" or "Alerts on")
+  U.Load()
+  local rows,status=U.Rows(ch.key)
+  local entries={}
+  for _,e in ipairs(rows) do
+    local f=gear.filter
+    if (f=="soon" and e.soon) or (not e.soon and ((f=="known" and e.who) or
+      (f=="ready" and e.rank==1) or (f=="missing" and e.who and e.short>0) or (f=="other" and not e.who))) then
+      e.nameColor=e.rank==1 and BRIGHT or GOLD
+      entries[#entries+1]=e
+    end
+  end
+  gear.summary:SetText(#entries.." options · "..status.." · Preview +"..U.Range().." levels")
+  gear.list.entries=entries
+  gear.list.emptyText="No matches yet. Open professions and banks on your alts, or check Other players. Use Retry for uncached items."
+  paintToggles(gear.buttons,gear.filter)
+  fillSlots(gear.list)
+end
+local function resetGear()
+  if FauxScrollFrame_SetOffset then FauxScrollFrame_SetOffset(gear.list.scroll,0) end
+  gear.list.offset=0
+  refreshGear()
+end
+M.RegisterPane("upgrades",{
+  build=function(pane)
+    local function button(x,y,w,label,help,fn)
+      local b=CreateFrame("Button",nil,pane,"UIPanelButtonTemplate")
+      b:SetSize(w,22); b:SetPoint("TOPLEFT",x,-y); b:SetText(label)
+      b:SetScript("OnClick",fn); K.tip(b,{label,help})
+      return b
+    end
+    gear.target=button(14,L.navTop,151,"Character","Cycle characters on this realm and faction.",function()
+      local chars,pos=targets()
+      if #chars>0 then gear.key=chars[pos%#chars+1].key; resetGear() end
+    end)
+    gear.buttons=toggles(pane,{
+      {key="known",text="Known",w=75,help="Current upgrades known by you or your alts."},
+      {key="ready",text="Ready",w=70,help="All materials recorded in the crafter's bags. Check tools and cooldowns."},
+      {key="missing",text="Missing",w=76,help="Known recipes missing materials."},
+      {key="other",text="Other players",w=114,help="Tradable crafts with no recorded crafter."},
+      {key="soon",text="Upcoming",w=94,help="Future levels. Set the range with /deb upgrades 0-10."},
+    },L.navTop,function(k) gear.filter=k; resetGear() end)
+    gear.summary=K.fontString(pane,"GameFontHighlight",14,-(L.navTop+30))
+    gear.summary:SetWidth(450); gear.summary:SetJustifyH("LEFT"); gear.summary:SetWordWrap(false)
+    gear.alert=button(471,L.navTop+25,99,"Alerts","Toggle chat suggestions.",function()
+      U.Command(M.Settings().upgradeAlerts==false and "on" or "off"); refreshGear()
+    end)
+    button(576,L.navTop+25,70,"Retry","Refresh equipment and retry missing item data.",function()
+      U.Snapshot(); U.Load(true); resetGear()
+    end)
+    gear.list=buildSlots(pane,"KennyDwarfExplorersBibleGearScroll",L.listTop,L.listRows,gearClick,gearTip,false,false)
+    hookScroll(gear.list)
+  end,
+  refresh=refreshGear,
+  wheel=function(d) if gear.list then wheel(gear.list,d) end end,
+})
