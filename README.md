@@ -6,7 +6,9 @@
 
 Open **Upgrades** or type `/deb upgrades`. Log in on each character, open unfiltered profession windows and visit the bank to update your records. Use the character button to cycle through your same-realm, same-faction roster. Each character needs a gear snapshot from this version.
 
-- **Known** shows possible upgrades you or an alt can craft. **Ready** means the crafter had the materials in their bags when last scanned. **Gather mats** means a bank visit or transfer may be needed. **Missing** shows shortages.
+- **Known** shows possible upgrades you or an alt can craft. Green **Ready in bags** means the crafter had the materials in their bags when last scanned. Blue **Transfer materials** means you need a bank withdrawal or a transfer from another character. Red **Missing** shows how many more units you need, with names when space allows.
+- Choose **All slots** to filter by an equipment slot. Stat changes appear alongside item level when available. Hover to see the full comparison.
+- Right-click an item to hide it for the selected character, including alerts for that item. Open **Hidden** and right-click it again to restore it. The slot filter also applies to hidden items.
 - **Other players** lists tradable outputs from the catalogue when no eligible crafter is recorded. It cannot see who on the server knows the recipe.
 - **Upcoming** previews five levels by default. Set the range with `/deb upgrades 0` through `/deb upgrades 10`.
 - Hover for stat changes, material locations and estimated shortfall costs. Click to inspect the recipe. Shift-click adds one craft to Shopping, which recalculates what you need as you collect materials.

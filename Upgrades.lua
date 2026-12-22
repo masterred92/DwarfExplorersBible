@@ -181,7 +181,14 @@ local function materials(r,who,chars,cache)
   return mats,short,move
 end
 function U.Range() return math.min(10,math.max(0,tonumber(M.Settings().upgradeRange) or 5)) end
-function U.Rows(key,ahead,knownOnly)
+function U.SetHidden(key,id,hidden)
+  local rec=M.DB().alts[key]
+  if not rec or C.InCombat() then return end
+  rec.hiddenUpgrades=rec.hiddenUpgrades or {}
+  rec.hiddenUpgrades[id]=hidden or nil
+end
+
+function U.Rows(key,ahead,knownOnly,hiddenOnly)
   local out,chars,target,cache={},{},nil,{}
   if C.InCombat() then return out,"Paused in combat" end
   for _,ch in ipairs(ns.Alts.Characters()) do
@@ -199,7 +206,8 @@ function U.Rows(key,ahead,knownOnly)
     local mats,short,move=materials(r,who,chars,cache)
     local source=not who and "Other player" or who.key==target.key and "Self" or "Alt"
     local crafter=who and who.name or "Find a "..r.prof.." crafter"
-    local status=short>0 and ("Short "..short.." units") or move and "Gather mats" or "Mats in bags"
+    local status=short>0 and ("Missing "..short..(short==1 and " material." or " materials."))
+      or not who and "Find a crafter" or move and "Transfer materials" or "Ready in bags"
     local delta=x.ilvl-(old and old.ilvl or 0)
     out[#out+1]={kind="item",itemID=x.id,name=x.name,r=r,slot=labels[s],level=level,soon=level>rec.level,
       old=old,link=x.link,delta=delta,source=source,crafter=crafter,who=who and who.key,
@@ -210,7 +218,8 @@ function U.Rows(key,ahead,knownOnly)
   end
   for id,x in pairs(items) do
     local level=eligibility(x,rec)
-    if level and level<=rec.level+(tonumber(ahead) or U.Range()) then
+    local hidden=rec.hiddenUpgrades and rec.hiddenUpgrades[id] or false
+    if hidden==(hiddenOnly or false) and level and level<=rec.level+(tonumber(ahead) or U.Range()) then
       local s,old=compare(x,gear,categories)
       if s then
         for _,r in ipairs(M.byProduct[id] or {}) do
@@ -249,18 +258,23 @@ local function stats(link)
   end
   return t
 end
-function U.Diff(row)
+local abbreviations={STRENGTH="Str",AGILITY="Agi",STAMINA="Sta",INTELLECT="Int",
+  SPIRIT="Spi",ATTACK_POWER="AP",SPELL_POWER="SP",CRIT_RATING="Crit",HASTE_RATING="Haste",
+  HIT_RATING="Hit",ARMOR="Armor",RESISTANCE0_NAME="Armor"}
+function U.Diff(row,compact)
   local a,b=stats(row.link),{}
   if row.old then b=stats(row.old.link) end
-  if not a or not b then return "Stat comparison unavailable" end
+  if not a or not b then return compact and "" or "Stat comparison unavailable" end
   local changes={}
   for k in pairs(b) do a[k]=a[k] or 0 end
   for k,v in pairs(a) do
     local n=v-(b[k] or 0)
-    local label=_G[k] or k:gsub("^ITEM_MOD_",""):gsub("_SHORT$",""):gsub("_"," ")
+    local key=k:gsub("^ITEM_MOD_",""):gsub("_SHORT$","")
+    local label=(compact and abbreviations[key]) or _G[k] or key:gsub("_"," ")
     if n~=0 then changes[#changes+1]=("%+g %s"):format(n,label) end
   end
   table.sort(changes)
+  if compact then return table.concat(changes,", ") end
   return #changes>0 and table.concat(changes,", ") or "No reported stat changes"
 end
 function U.Shop(e)
