@@ -39,9 +39,99 @@ function A.Characters()
   return ns.Cache and ns.Cache.Get("alts.chars", build) or build()
 end
 
+-- Class-locked skills: Poisons is Rogue, Comprehension is Mage. Other professions have no class gate.
+A.CLASS_PROF = { Poisons = "ROGUE", Comprehension = "MAGE" }
+-- Crafting professions that award a Legacy Point at 150, 225 and 300. Gathering, Cooking, Fishing and First Aid do not.
+A.LEGACY_MARKS = { 150, 225, 300 }
+A.LEGACY_PROFS = { "Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Leatherworking", "Tailoring" }
+A.LEGACY_TOTAL = 18
+
+function A.ClassAllows(class, prof)
+  local need = A.CLASS_PROF[prof]
+  if not need then return true end
+  return class == need
+end
+
+-- Class unknown on an old save: allow a class skill only when that skill is already recorded.
+function A.CanUseProf(rec, prof)
+  if type(rec) ~= "table" or type(prof) ~= "string" then return false end
+  local need = A.CLASS_PROF[prof]
+  if not need then return true end
+  if rec.class then return rec.class == need end
+  return rec.skills ~= nil and rec.skills[prof] ~= nil
+end
+
+-- Completed marks and the next mark for one skill rank. skill 149 -> {}, 150; 225 -> {150, 225}, 300; 300 -> all, nil.
+function A.ProfMilestones(skill)
+  skill = C.SafeNumber(skill) or 0
+  local done, nextMark = {}, nil
+  for _, mark in ipairs(A.LEGACY_MARKS) do
+    if skill >= mark then done[#done + 1] = mark
+    elseif not nextMark then nextMark = mark end
+  end
+  return done, nextMark
+end
+
+function A.CharLegacyText(rec)
+  if type(rec) ~= "table" then return "" end
+  local parts = {}
+  for _, prof in ipairs(A.LEGACY_PROFS) do
+    local skill = rec.skills and rec.skills[prof]
+    if skill then
+      local done = A.ProfMilestones(skill)
+      if #done > 0 then parts[#parts + 1] = ("%s %d"):format(prof, done[#done]) end
+    end
+  end
+  return table.concat(parts, " · ")
+end
+
+-- Account-wide: a crafting milestone counts once if any recorded character has reached it.
+-- Closest next is the incomplete mark with the fewest skill points left on the character nearest it.
+function A.AccountLegacy()
+  local best, holder = {}, {}
+  if db then
+    for key, rec in pairs(db.alts) do
+      if type(rec) == "table" then
+        for _, prof in ipairs(A.LEGACY_PROFS) do
+          local skill = rec.skills and C.SafeNumber(rec.skills[prof])
+          if skill and (not best[prof] or skill > best[prof]) then
+            best[prof] = skill
+            holder[prof] = { name = nameOf(rec, key), skill = skill, key = key }
+          end
+        end
+      end
+    end
+  end
+  local done, nextHit = 0, nil
+  for _, prof in ipairs(A.LEGACY_PROFS) do
+    local skill = best[prof] or 0
+    local marks = A.ProfMilestones(skill)
+    done = done + #marks
+    local _, nxt = A.ProfMilestones(skill)
+    if nxt and best[prof] then
+      local need = nxt - skill
+      if not nextHit or need < nextHit.need or (need == nextHit.need and prof < nextHit.prof) then
+        nextHit = { name = holder[prof].name, prof = prof, mark = nxt, skill = skill, need = need }
+      end
+    end
+  end
+  return { done = done, total = A.LEGACY_TOTAL, next = nextHit }
+end
+
+function A.LegacySummary()
+  local s = A.AccountLegacy()
+  local text = ("Legacy %d/%d"):format(s.done, s.total)
+  if s.next then
+    text = text .. (" · next %s %s %d (%d to go)"):format(s.next.name, s.next.prof, s.next.mark, s.next.need)
+  elseif s.done >= s.total then
+    text = text .. " · all crafting milestones done"
+  end
+  return text
+end
+
 -- Who can craft: one row per character with the recipe's profession or the recipe itself.
 -- target = a recipe table or an itemID (its first recipe). Rows { name, key, prof, skill, knows, isMe }, those who
--- know it first, then highest skill.
+-- know it first, then highest skill. Wrong-class characters never appear.
 function A.WhoCanCraft(target)
   local r = type(target) == "table" and target or (RM.byProduct[target] or {})[1]
   if not r then return {} end
@@ -49,7 +139,7 @@ function A.WhoCanCraft(target)
   for _, ch in ipairs(A.Characters()) do
     local skill = ch.skills[r.prof]
     local knows = ch.rec.learned ~= nil and ch.rec.learned[r.product] == true
-    if skill or knows then
+    if (skill or knows) and A.CanUseProf(ch.rec, r.prof) then
       out[#out + 1] = { name = ch.name, key = ch.key, prof = r.prof, skill = skill, knows = knows, isMe = ch.isMe,
         recipeSkill = r.skill }
     end
@@ -248,6 +338,7 @@ function A.Roster(filter)
         key = ch.key, name = ch.name, isMe = ch.isMe, rec = rec,
         class = rec.class, level = rec.level, zone = rec.zone, money = rec.money, rested = rec.rested == true,
         color = A.ClassRGB(rec.class), profs = A.ProfText(rec), gold = A.GoldText(rec.money), seen = A.SeenText(rec),
+        legacy = A.CharLegacyText(rec),
       }
     end
   end
@@ -286,7 +377,7 @@ function A.RecipeStatus(target)
   if not r then return nil end
   local parts = {}
   for _, ch in ipairs(A.Characters()) do
-    if not ch.isMe then
+    if not ch.isMe and A.CanUseProf(ch.rec, r.prof) then
       local skill = ch.skills[r.prof]
       local knows = ch.rec.learned ~= nil and ch.rec.learned[r.product] == true
       if knows then

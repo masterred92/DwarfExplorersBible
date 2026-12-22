@@ -1,3 +1,13 @@
+## 1.9.1
+
+- `/deb alts` roster tracks crafting Legacy milestones at 150, 225 and 300 for Alchemy, Blacksmithing, Enchanting, Engineering, Leatherworking and Tailoring. The roster line shows completed marks and the closest next mark across your characters.
+- Shopping rows and the craft view show craft cost vs buy price when every reagent and the result have a price. Missing prices stay unknown.
+- Optional PriceLog or MatTooltip price bridge for that spread. If neither addon is installed, DEB keeps using its own price sources and never invents a price.
+- `/deb chef off | on | 0-5` applies Master Chef's cooking extra-result chance (rank 5: 50%, expected yield x1.5) to cooking craft cost and profit. Off by default.
+- Recipe advice, alt lines and "My professions" skip the wrong class (Poisons for non-Rogues, Comprehension for non-Mages) and recipes above the viewed skill.
+- Combat: alt-click does not open the guide, and the window's refresh waits until combat ends. Login and `/reload` stay quiet.
+- Existing `KennyDwarfExplorersBibleDB` saves keep learned recipes, skills, bags, bank and settings.
+
 ## 1.9.0
 
 - Alt roster on the Alts tab (`/deb alts`): each character on this realm with class colour, level, professions and skill, gold (plus the realm total), rested, and last seen. Click a character to filter Materials by their professions.

@@ -14,4 +14,4 @@ read_globals = { "C_Item", "C_Spell", "C_MerchantFrame", "GetMerchantNumItems", 
   "IsShiftKeyDown", "UnitFullName", "GetNormalizedRealmName", "GetSubZoneText", "C_Map", "UnitLevel", "NUM_CHARACTER_BANK_SLOTS",
   "UnitClass", "GetXPExhaustion", "IsResting", "RAID_CLASS_COLORS",
   "AuctionHouseFrame", "ProfessionsFrame", "unpack",
-  "DropTablesData", "KennyPriceLog", "LibStub", "Auctionator", "TSM_API", "AucAdvanced" }
+  "DropTablesData", "KennyPriceLog", "KennyMatTooltip", "LibStub", "Auctionator", "TSM_API", "AucAdvanced" }

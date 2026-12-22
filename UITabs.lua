@@ -255,6 +255,8 @@ local function shopTip(e, s)
   if row.vendor and row.vendor.npc then GameTooltip:AddLine(ns.Vendors.Text(row.vendor), 1, 0.82, 0) end
   for _, h in ipairs(row.altHolders) do GameTooltip:AddLine(("%s has %d"):format(h.name, h.n), 0.6, 0.8, 0.6) end
   if row.priceLabel then GameTooltip:AddLine("Price from " .. row.priceLabel .. (row.ageSeconds and (", " .. M.Ago(row.ageSeconds) .. " old") or (row.category == "ah" and ", age unknown" or "")), MIST[1], MIST[2], MIST[3], true) end
+  local spread = row.spread and M.SpreadText and M.SpreadText(row.spread)
+  if spread then GameTooltip:AddLine(spread, 0.6, 0.8, 0.8, true) end
   GameTooltip:AddLine(ns.Shopping.AHOpen() and "Click: search it at the Auction House." or "Open the Auction House, then click to search it.", 0.4, 0.8, 1, true)
   GameTooltip:Show()
 end
@@ -429,10 +431,10 @@ function M.AltEntries(mode, filter)
       local level = row.level and tostring(row.level) or "?"
       local rested = row.rested and " · rested" or ""
       out[#out + 1] = { kind = "item", name = ("%s  ·  %s"):format(row.name, level), nameColor = row.color,
-        line2 = row.profs, right1 = row.gold, right2 = row.seen .. rested, key = row.key, roster = true,
-        zone = row.zone, isMe = row.isMe, charName = row.name }
+        line2 = row.legacy ~= "" and (row.profs .. "  ·  " .. row.legacy) or row.profs, right1 = row.gold, right2 = row.seen .. rested, key = row.key, roster = true,
+        zone = row.zone, isMe = row.isMe, charName = row.name, legacy = row.legacy }
     end
-    return out, ("Realm gold: %s  ·  Click a character to filter Materials by their professions."):format(A.GoldText(gold))
+    return out, ("Realm gold: %s  ·  %s  ·  Click a character to filter Materials by their professions."):format(A.GoldText(gold), A.LegacySummary())
   end
   if mode == "mats" then
     for _, row in ipairs(A.WhoHasMats(filter)) do
@@ -498,6 +500,7 @@ local function altsTip(e, s)
   GameTooltip:AddLine(e.name)
   if e.line2 then GameTooltip:AddLine(e.line2, 0.85, 0.85, 0.85, true) end
   if e.zone then GameTooltip:AddLine(e.zone, 0.7, 0.7, 0.7) end
+  if e.roster and e.legacy and e.legacy ~= "" then GameTooltip:AddLine("Legacy: " .. e.legacy, 0.6, 0.8, 0.6, true) end
   if e.roster then GameTooltip:AddLine("Click: show this character's professions in Materials.", 0.4, 0.8, 1, true) end
   if e.open then GameTooltip:AddLine("Click: open it in Materials.", 0.4, 0.8, 1, true) end
   GameTooltip:Show()
@@ -513,7 +516,7 @@ M.RegisterPane("alts", {
     box:SetScript("OnEnterPressed", function(b) b:ClearFocus() end)
     alts.box = box
     alts.toggles = toggles(pane, {
-      { key = "roster", text = "Roster", w = 78, help = "Every character on this realm: level, professions, gold, rested, last seen." },
+      { key = "roster", text = "Roster", w = 78, help = "Every character on this realm: level, professions, Legacy milestones, gold, rested, last seen." },
       { key = "craft", text = "Who can craft", w = 118, help = "Your characters with the profession for the item picked in Materials (or typed in the box)." },
       { key = "mats", text = "Who has mats", w = 118, help = "Crafting mats on all your characters, most first." },
     }, L.navTop, M.SetAltsMode)
