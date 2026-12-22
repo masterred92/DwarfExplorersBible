@@ -114,6 +114,7 @@ local function fillSlots(list)
         if s.icon.SetTexture then s.icon:SetTexture(e.icon or (e.itemID and K.itemIcon(e.itemID)) or QUESTION) end
         s.name:SetText(e.name or ""); K.setColor(s.name, e.nameColor or WHITE)
         s.right1:SetText(e.right1 or ""); s.line2:SetText(e.line2 or ""); s.right2:SetText(e.right2 or "")
+        if list.decorate then list.decorate(s,e) end
         if s.check then s.check:SetChecked(e.checked == true); s.check:SetShown(e.onCheck ~= nil) end
         if s.remove then s.remove:SetShown(e.onRemove ~= nil) end
       end
@@ -609,7 +610,30 @@ function M.PaneLists() return { shopping = shop.list, seeds = seeds.list, alts =
 
 -- Crafting Advisor
 local U=ns.Upgrades
-local gear={filter="known"}
+local gear={filter="known",slot="All slots"}
+local transferColor={0.40,0.82,1}
+-- Only measure and query stats for the visible rows. Keep the summary when names overflow.
+local function fit(fs,base,detail)
+  fs:SetText(base..detail)
+  if fs.IsTruncated and fs:IsTruncated() then fs:SetText(base); return false end
+  return true
+end
+local function decorateGear(s,e)
+  local diff=U.Diff(e,true)
+  if diff~="" and not fit(s.right1,e.right1," · "..diff) then
+    local first=diff:match("^[^,]+")
+    fit(s.right1,e.right1," · "..first..(first~=diff and " …" or ""))
+  end
+  K.setColor(s.right2,e.short>0 and SHORT or not e.who and MIST or e.move and transferColor or BRIGHT)
+  if e.short==0 then return end
+  local names={}
+  for _,g in ipairs(e.mats) do
+    if g.short>0 then names[#names+1]=g.short.."x "..M.Name(g.id) end
+  end
+  if not fit(s.right2,e.right2," "..table.concat(names,", ")) and #names>1 then
+    fit(s.right2,e.right2," "..names[1].." …")
+  end
+end
 local function gearTip(e,b)
   GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
   if GameTooltip.SetHyperlink and e.link then GameTooltip:SetHyperlink(e.link) else GameTooltip:AddLine(e.name) end
@@ -632,6 +656,7 @@ local function gearTip(e,b)
   if tools then line("Tools · "..table.concat(tools,", ")) end
   line("Potential upgrade only. Verify training, equip requirements and saved bank counts.")
   line("Click for recipe · Shift-click to plan one craft in Shopping")
+  line(gear.hidden and "Right-click to restore for this character." or "Right-click to hide this item for this character.")
   GameTooltip:Show()
 end
 local function gearClick(e)
@@ -651,6 +676,16 @@ local function targets()
   end
   return chars,pos
 end
+local function matchesGear(e)
+  if gear.slot~="All slots" and gear.slot~=e.slot then return false end
+  if gear.hidden then return true end
+  if gear.filter=="soon" then return e.soon end
+  if e.soon then return false end
+  if gear.filter=="ready" then return e.rank==1 end
+  if gear.filter=="missing" then return e.who and e.short>0 end
+  if gear.filter=="other" then return not e.who end
+  return e.who
+end
 local function refreshGear()
   if not gear.list then return end
   local chars,pos=targets()
@@ -660,24 +695,27 @@ local function refreshGear()
   gear.target:SetText(ch.name.." · "..(ch.rec.level or "?").." >")
   gear.alert:SetText(M.Settings().upgradeAlerts==false and "Alerts off" or "Alerts on")
   U.Load()
-  local rows,status=U.Rows(ch.key)
+  local rows,status=U.Rows(ch.key,nil,nil,gear.hidden)
+  gear.hiddenButton:SetText(gear.hidden and "Return" or "Hidden")
   local entries={}
   for _,e in ipairs(rows) do
-    local f=gear.filter
-    if (f=="soon" and e.soon) or (not e.soon and ((f=="known" and e.who) or
-      (f=="ready" and e.rank==1) or (f=="missing" and e.who and e.short>0) or (f=="other" and not e.who))) then
+    if matchesGear(e) then
       e.nameColor=e.rank==1 and BRIGHT or GOLD
       entries[#entries+1]=e
     end
   end
-  gear.summary:SetText(#entries.." options · "..status.." · Preview +"..U.Range().." levels")
+  gear.summary:SetText(#entries..(gear.hidden and " hidden" or #entries==1 and " option" or " options").." · "..status..
+    (gear.filter=="soon" and not gear.hidden and " · +"..U.Range().." lv" or ""))
   gear.list.entries=entries
-  gear.list.emptyText="No matches yet. Open professions and banks on your alts, or check Other players. Use Retry for uncached items."
-  paintToggles(gear.buttons,gear.filter)
+  gear.list.emptyText=gear.hidden and "No hidden upgrades match this slot. Click Return to exit."
+    or gear.slot~="All slots" and "No matches for this slot. Choose All slots or try another filter."
+    or "No matches yet. Open professions and banks on your alts, or check Other players. Use Retry for uncached items."
+  paintToggles(gear.buttons,gear.hidden and "hidden" or gear.filter)
   fillSlots(gear.list)
 end
 local function resetGear()
   if FauxScrollFrame_SetOffset then FauxScrollFrame_SetOffset(gear.list.scroll,0) end
+  gear.menu:Hide()
   gear.list.offset=0
   refreshGear()
 end
@@ -699,16 +737,54 @@ M.RegisterPane("upgrades",{
       {key="missing",text="Missing",w=76,help="Known recipes missing materials."},
       {key="other",text="Other players",w=114,help="Tradable crafts with no recorded crafter."},
       {key="soon",text="Upcoming",w=94,help="Future levels. Set the range with /deb upgrades 0-10."},
-    },L.navTop,function(k) gear.filter=k; resetGear() end)
-    gear.summary=K.fontString(pane,"GameFontHighlight",14,-(L.navTop+30))
-    gear.summary:SetWidth(450); gear.summary:SetJustifyH("LEFT"); gear.summary:SetWordWrap(false)
+    },L.navTop,function(k) gear.filter=k; gear.hidden=false; resetGear() end)
+    gear.menu=CreateFrame("Frame",nil,pane)
+    gear.menu:SetFrameStrata("DIALOG")
+    gear.menu:SetSize(432,104); gear.menu:SetPoint("TOPLEFT",14,-L.listTop)
+    gear.menu:EnableMouse(true)
+    local bg=gear.menu:CreateTexture(nil,"BACKGROUND")
+    bg:SetAllPoints(); bg:SetColorTexture(0.08,0.06,0.03,1)
+    gear.menu:Hide()
+    pane:HookScript("OnHide",function() gear.menu:Hide() end)
+    gear.slotButton=button(14,L.navTop+25,110,gear.slot,"Filter by equipment slot.",function()
+      gear.menu:SetShown(not gear.menu:IsShown())
+    end)
+    for i,label in ipairs({"All slots","Head","Neck","Shoulders","Back","Chest","Wrists","Hands",
+      "Waist","Legs","Feet","Ring","Trinket","Main hand","Off hand","Ranged"}) do
+      local choice=CreateFrame("Button",nil,gear.menu,"UIPanelButtonTemplate")
+      choice:SetSize(106,24); choice:SetPoint("TOPLEFT",1+108*((i-1)%4),-1-26*math.floor((i-1)/4))
+      choice:SetText(label)
+      choice:SetScript("OnClick",function() gear.slot=label; gear.slotButton:SetText(label); resetGear() end)
+    end
+    gear.hiddenButton=button(128,L.navTop+25,80,"Hidden","View hidden items for this character. Right-click one to restore it.",function()
+      gear.hidden=not gear.hidden; resetGear()
+    end)
+    local hint=K.fontString(pane,"GameFontHighlight",221,-(L.navTop+30))
+    hint:SetText("Right-click an item to hide or restore")
+    K.setColor(hint,MIST)
+    gear.summary=K.fontString(pane,"GameFontHighlight",14,-(L.navTop+54))
+    gear.summary:SetWidth(620); gear.summary:SetJustifyH("LEFT"); gear.summary:SetWordWrap(false)
     gear.alert=button(471,L.navTop+25,99,"Alerts","Toggle chat suggestions.",function()
       U.Command(M.Settings().upgradeAlerts==false and "on" or "off"); refreshGear()
     end)
     button(576,L.navTop+25,70,"Retry","Refresh equipment and retry missing item data.",function()
       U.Snapshot(); U.Load(true); resetGear()
     end)
-    gear.list=buildSlots(pane,"KennyDwarfExplorersBibleGearScroll",L.listTop,L.listRows,gearClick,gearTip,false,false)
+    gear.list=buildSlots(pane,"KennyDwarfExplorersBibleGearScroll",L.listTop+26,L.listRows-1,gearClick,gearTip,false,false)
+    gear.list.decorate=decorateGear
+    for _,s in ipairs(gear.list.slots) do
+      s.name:SetWidth(ROW_W-60-288); s.right1:SetWidth(288)
+      s.line2:SetWidth(ROW_W-60-288); s.right2:SetWidth(288)
+      s:RegisterForClicks("LeftButtonUp","RightButtonUp")
+      s:SetScript("OnClick",function(b,mouse)
+        if not b.entry or C.InCombat() then return end
+        if mouse=="RightButton" then
+          U.SetHidden(gear.key,b.entry.itemID,not gear.hidden)
+          if GameTooltip then GameTooltip:Hide() end
+          refreshGear()
+        else gearClick(b.entry) end
+      end)
+    end
     hookScroll(gear.list)
   end,
   refresh=refreshGear,

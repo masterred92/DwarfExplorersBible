@@ -66,6 +66,8 @@ local function width(s)
   for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do w = w + (FW[ch] or 7) end
   return w
 end
+M.check(width("Right-click an item to hide or restore") <= 244, "advisor hint fits")
+M.check(width("Missing 1 material. 1x Silk Cloth") <= 288 and width("Lv 25 · +12 ilvl · +12 Int, -4 Sta") <= 288, "advisor details fit")
 local function txt(fs) return rawget(fs, "text_") or "" end
 
 -- 1. Window size, tab bar ----------------------------------------------------------------------------------------
@@ -230,7 +232,7 @@ RM.Navigate(2589, false)
 local filtersRight = 12
 for i, label in ipairs({ "Known", "My professions", "Has a price", "Make now" }) do filtersRight = filtersRight + 24 + width(label) + (i < 4 and 14 or 0) end
 local skillLeft = L.width - 14 - 96 - 6 - 118
-M.check(filtersRight + 8 <= skillLeft, ("filter row fits: checkboxes end at %d, Best skill-up starts at %d"):format(filtersRight, skillLeft))
+M.check(filtersRight + 8 <= skillLeft, ("filter row fits: checkboxes end at %d, Best skill-up starts at %d"):format(math.floor(filtersRight), skillLeft))
 M.check(width(RM.READY .. " Best skill-up") + 16 <= 118 and width("Made from") + 16 <= 96, "toggle and mode button labels fit")
 M.check(width("Count my alts' mats") + 20 + 330 < L.width - 16 - width("999 of 999") - 8, "'Count my alts' mats' fits between the hint and the count")
 M.check(width("Open a profession window once to use this filter.") + 14 < 330, "the hint ends before the alts checkbox")

@@ -1,3 +1,9 @@
+## Unreleased
+
+- Filter crafted upgrades by equipment slot and see stat changes next to item level.
+- See missing material counts and names. Green means materials are in the crafter’s bags, blue means a transfer or bank visit is needed, and red marks shortages.
+- Right-click a recommendation to hide it and its alerts for that character. Right-click it in Hidden to restore it.
+
 ## 2.0.0
 
 - Find potential crafted upgrades as you level. DEB names a recorded crafter or suggests a profession for tradable gear.

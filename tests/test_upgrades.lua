@@ -56,10 +56,78 @@ T.check(not by[2] and not by[5] and not by[8] and not by[10],"BoP, class, unknow
 T.check(by[4].soon and not by[7],"default five-level preview")
 T.check(by[6].delta==3,"weaker ring")
 T.check(U.Diff(by[1]):find("+12",1,true),"stat gain")
+T.check(by[1].right2=="Missing 2 materials.","plural shortage")
+T.check(U.Diff(by[1],true)=="+12 Int","compact gain")
+T.check(U.Diff({link=100,old={link=24}},true)=="-12 Int","compact loss")
+me.bags[50]=1
+C_Item.GetItemNameByID=function(id) if id==50 then return "Silk Cloth" end end
+GameTooltip=T.frameObj("GameTooltip")
+UISpecialFrames,tinsert={},table.insert
+ns.Nav.ShowTab("upgrades")
+local function button(label)
+  for _,b in ipairs(T.frames) do
+    if rawget(b,"text_")==label and b.scripts.OnClick then return b end
+  end
+  error("Missing button "..label)
+end
+local function click(b,mouse) b.scripts.OnClick(b,mouse or "LeftButton") end
+local function findRow(id)
+  for _,b in ipairs(T.frames) do
+    if rawget(b,"entry") and b.entry.itemID==id then return b end
+  end
+end
+local row=assert(findRow(1))
+T.check(row.right2:GetText()=="Missing 1 material. 1x Silk Cloth","named single shortage")
+T.check(row.right1:GetText()=="+12 ilvl · +12 Int","inline stats")
+row.right2.IsTruncated=function(fs) return #fs:GetText()>20 end
+M.RefreshTab("upgrades")
+T.check(row.right2:GetText()=="Missing 1 material.","narrow fallback")
+row.right2.IsTruncated=nil
+local slots=button("All slots")
+click(slots)
+click(button("Ring"))
+T.check(not findRow(1),"slot excludes chest")
+click(button("Other players"))
+T.check(findRow(6) and not findRow(3),"slot combines with source")
+click(slots)
+click(button("All slots"))
+click(button("Known"))
+click(findRow(1),"RightButton")
+T.check(not findRow(1) and me.hiddenUpgrades[1] and not alt.hiddenUpgrades,"hide per character")
+T.check(#U.Rows(nil,0,true)==1,"exclude hidden from alerts")
+click(button("Hidden"))
+T.check(findRow(1) and not findRow(9),"hidden list")
+click(findRow(1),"RightButton")
+click(button("Return"))
+T.check(findRow(1) and not me.hiddenUpgrades[1],"restore")
 me.bags[50]=2
+M.RefreshTab("upgrades")
+T.check(findRow(1).right2:GetText()=="Transfer materials","transfer required")
 T.check(U.Rows()[1].short==0,"pool same-faction materials")
 alt.bags[50]=4
+M.RefreshTab("upgrades")
+T.check(findRow(1).right2:GetText()=="Ready in bags","ready status")
 T.check(U.Rows()[1].rank==1,"crafter bags ready")
+-- Recycled rows must drop stale stat and missing-material text.
+local realRows=U.Rows
+U.Rows=function()
+  local rows={}
+  for i=1,16 do
+    local e={}
+    for k,v in pairs(by[1]) do e[k]=v end
+    e.itemID=1000+i
+    if i>12 then e.link=nil; e.short=0; e.right2="Ready in bags"; e.rank=1 end
+    rows[i]=e
+  end
+  return rows,"Scan complete"
+end
+M.RefreshTab("upgrades")
+local reused=findRow(1010)
+M.PANES.upgrades.wheel(-1)
+T.check(reused.entry.itemID==1013 and reused.right1:GetText()=="+12 ilvl" and
+  reused.right2:GetText()=="Ready in bags","scroll clears stale details for unavailable stats")
+U.Rows=realRows
+M.RefreshTab("upgrades")
 local copy=DEB_API.GetCraftableUpgrades()
 copy[1].r.prof="Changed"
 T.check(M.recipes[1].prof=="Tailoring","public copy isolated")

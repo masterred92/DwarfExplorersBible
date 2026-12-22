@@ -507,7 +507,7 @@ function M.ShopRow(e)
 end
 
 local KEYS = {
-  upgrades = "Click for recipe  ·  Shift-click for Shopping  ·  Hover for stat changes and material locations.",
+  upgrades = "Click for recipe  ·  Shift-click for Shopping  ·  Hover for full stats and material locations.",
   materials = "Colours:  |cffff8040orange|r skill too low   |cffffff00yellow|r / |cff40bf40green|r skill-up   |cff808080grey|r no skill-up",
   shopping = "Tick a line when you have it. Vendors and alts come first, so you spend less at the AH.",
   seeds = "Information only: DEB never plants or uses anything for you.",
