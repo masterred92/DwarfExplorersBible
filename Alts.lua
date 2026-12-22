@@ -1,17 +1,23 @@
 -- Alts.lua: what each of your characters knows and holds, account-wide (KennyDwarfExplorersBibleDB.alts).
 -- Each character fills its own record when you log in on it and open its professions and bank.
--- "Who can craft" and "Who has mats" read those records; nothing is sent anywhere.
+-- Class, level, zone, gold, rested and profession ranks are cheap reads on login and a few later events.
+-- Known recipes are recorded only when that character's profession window opens. Nothing is sent anywhere.
 local _, ns = ...
 local A = {}
 ns.Alts = A
-local RM = ns.RM
+local C, RM = ns.Compat, ns.RM
 local db, myKey
 
-function A.Attach(d, _, key) db, myKey = d, key end
+function A.Attach(d, _, key)
+  db, myKey = d, key
+  A.Snapshot()
+end
 
 local function realmOf(rec, key) return rec.realm or (key and key:match("^(.-)%-[^%-]+%-[^%-]+$")) or "?" end
 local function factionOf(rec, key) return rec.faction or (key and key:match("%-([^%-]+)%-[^%-]+$")) or "?" end
 local function nameOf(rec, key) return rec.name or (key and key:match("([^%-]+)$")) or "?" end
+
+local function bump() if ns.Cache then ns.Cache.Bump() end end
 
 -- Your characters on this realm (you first): { key, name, faction, isMe, mailable (same faction), rec, skills }.
 function A.Characters()
@@ -114,8 +120,34 @@ end
 function A.Forget(key)
   if not db or key == myKey or not db.alts[key] then return false end
   db.alts[key] = nil
-  if ns.Cache then ns.Cache.Bump() end
+  if RM.Settings and RM.Settings() and RM.Settings().filterAlt == key then RM.SetFilterAlt(nil) end
+  bump()
   return true
+end
+
+-- Find another character by name. Same realm first; a unique name on another realm still matches.
+function A.FindByName(name)
+  if not db or type(name) ~= "string" then return nil end
+  name = name:gsub("^%s+", ""):gsub("%s+$", ""):lower()
+  if name == "" then return nil end
+  local me = db.alts[myKey]
+  local realm = me and realmOf(me, myKey)
+  local same, any = {}, {}
+  for key, rec in pairs(db.alts) do
+    if type(rec) == "table" and key ~= myKey and nameOf(rec, key):lower() == name then
+      any[#any + 1] = key
+      if realmOf(rec, key) == realm then same[#same + 1] = key end
+    end
+  end
+  if #same == 1 then return same[1] end
+  if #same == 0 and #any == 1 then return any[1] end
+  return nil
+end
+
+function A.ForgetName(name)
+  local key = A.FindByName(name)
+  if not key then return false end
+  return A.Forget(key)
 end
 
 function A.HasAlts() return #A.Characters() > 1 end
@@ -124,4 +156,182 @@ function A.Status()
   if n <= 1 then return "Log in on your other characters once and open their professions/bank so DEB can remember them." end
   return ("%d characters on this realm"):format(n)
 end
+
+-- Cheap snapshot of the logged-in character. No bag scan and no recipe scan.
+function A.ReadProfessions(rec)
+  rec.skills = rec.skills or {}
+  rec.skillsMax = rec.skillsMax or {}
+  if not (GetProfessions and GetProfessionInfo) then return end
+  local ok, a, b, c, d, e = pcall(GetProfessions)
+  if not ok then return end
+  for _, idx in ipairs({ a, b, c, d, e }) do
+    idx = C.SafeNumber(idx)
+    if idx then
+      local valid, name, _, rank, maxRank = pcall(GetProfessionInfo, idx)
+      name, rank, maxRank = C.Safe(name), C.SafeNumber(rank), C.SafeNumber(maxRank)
+      if valid and type(name) == "string" and name ~= "" and rank then
+        rec.skills[name] = rank
+        if maxRank then rec.skillsMax[name] = maxRank end
+      end
+    end
+  end
+end
+
+function A.Snapshot()
+  if not db or not myKey then return false end
+  local rec = db.alts[myKey]
+  if type(rec) ~= "table" then return false end
+  rec.learned, rec.skills = rec.learned or {}, rec.skills or {}
+  if UnitClass then
+    local _, classFile = UnitClass("player")
+    classFile = C.Safe(classFile)
+    if type(classFile) == "string" and classFile ~= "" then rec.class = classFile end
+  end
+  if UnitLevel then rec.level = C.SafeNumber(UnitLevel("player")) or rec.level end
+  rec.zone = C.GetZone() or rec.zone
+  local money = C.GetMoney()
+  if money ~= nil then rec.money = money end
+  if GetXPExhaustion then
+    local xp = C.SafeNumber(GetXPExhaustion())
+    rec.rested = xp ~= nil and xp > 0
+  elseif IsResting then
+    rec.rested = C.Safe(IsResting()) == true
+  end
+  A.ReadProfessions(rec)
+  rec.seen = C.Now()
+  bump()
+  return true
+end
+
+function A.GoldText(copper)
+  copper = C.SafeNumber(copper)
+  if copper == nil then return "?" end
+  if copper <= 0 then return "0c" end
+  return C.Money(copper)
+end
+
+function A.ClassRGB(class)
+  local c = type(class) == "string" and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+  if c and C.SafeNumber(c.r) and C.SafeNumber(c.g) and C.SafeNumber(c.b) then return { c.r, c.g, c.b } end
+  return { 1, 1, 1 }
+end
+
+function A.ProfText(rec)
+  local parts = {}
+  local skills = rec and rec.skills or {}
+  local names = {}
+  for prof in pairs(skills) do names[#names + 1] = prof end
+  table.sort(names)
+  for _, prof in ipairs(names) do
+    local skill, maxs = skills[prof], rec.skillsMax and rec.skillsMax[prof]
+    parts[#parts + 1] = maxs and ("%s %d/%d"):format(prof, skill, maxs) or ("%s %d"):format(prof, skill)
+  end
+  if #parts == 0 then return "No professions recorded yet" end
+  return table.concat(parts, " · ")
+end
+
+function A.SeenText(rec)
+  if not rec or not rec.seen then return "never" end
+  local ago = RM.Ago and RM.Ago(C.Now() - rec.seen) or "?"
+  return ago .. " ago"
+end
+
+-- Roster rows for this realm, you first. filter matches a character name.
+function A.Roster(filter)
+  filter = (filter or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  local out, gold = {}, 0
+  for _, ch in ipairs(A.Characters()) do
+    local rec = ch.rec
+    if rec.money then gold = gold + rec.money end
+    if filter == "" or ch.name:lower():find(filter, 1, true) then
+      out[#out + 1] = {
+        key = ch.key, name = ch.name, isMe = ch.isMe, rec = rec,
+        class = rec.class, level = rec.level, zone = rec.zone, money = rec.money, rested = rec.rested == true,
+        color = A.ClassRGB(rec.class), profs = A.ProfText(rec), gold = A.GoldText(rec.money), seen = A.SeenText(rec),
+      }
+    end
+  end
+  return out, gold
+end
+
+function A.RealmGold()
+  local _, gold = A.Roster("")
+  return gold
+end
+
+-- Recipe the item teaches, or the first recipe that makes it.
+function A.RecipeForItem(itemID)
+  if not itemID then return nil end
+  local L = ns.Learn
+  if L and L.Teaches then
+    local spell = L.Teaches(itemID)
+    if spell and L.RecipeOf then
+      local r = L.RecipeOf(spell)
+      if r then return r end
+    end
+  end
+  return (RM.byProduct[itemID] or {})[1]
+end
+
+local function canLearn(skill, need)
+  if not skill then return false end
+  need = need or 0
+  return need <= 0 or skill >= need
+end
+
+-- One unobtrusive line: "Alts: Thoric (Known), Brann (Alchemy 225)". Other characters on this realm only.
+A.STATUS_MAX = 5
+function A.RecipeStatus(target)
+  local r = type(target) == "table" and target or A.RecipeForItem(target)
+  if not r then return nil end
+  local parts = {}
+  for _, ch in ipairs(A.Characters()) do
+    if not ch.isMe then
+      local skill = ch.skills[r.prof]
+      local knows = ch.rec.learned ~= nil and ch.rec.learned[r.product] == true
+      if knows then
+        parts[#parts + 1] = ch.name .. " (Known)"
+      elseif canLearn(skill, r.skill) then
+        parts[#parts + 1] = ("%s (%s %d)"):format(ch.name, r.prof, skill)
+      end
+    end
+  end
+  if #parts == 0 then return nil end
+  table.sort(parts)
+  local extra = 0
+  if #parts > A.STATUS_MAX then extra = #parts - A.STATUS_MAX; for i = #parts, A.STATUS_MAX + 1, -1 do parts[i] = nil end end
+  local line = "Alts: " .. table.concat(parts, ", ")
+  if extra > 0 then line = line .. (" +%d more"):format(extra) end
+  return line
+end
+
+function A.TooltipOn()
+  local s = RM.Settings and RM.Settings()
+  return s == nil or s.altTooltip ~= false
+end
+
+function A.AddTooltip(tooltip, itemID)
+  if not A.TooltipOn() or not tooltip then return end
+  local line = A.RecipeStatus(itemID)
+  if line then tooltip:AddLine(line, 0.6, 0.8, 0.6, true) end
+end
+
+function A.AddRecipeLine(tooltip, r)
+  if not A.TooltipOn() or not tooltip then return end
+  local line = A.RecipeStatus(r)
+  if line then tooltip:AddLine(line, 0.6, 0.8, 0.6, true) end
+end
+
+local f = CreateFrame("Frame")
+f:RegisterEvent("PLAYER_LOGIN")
+f:RegisterEvent("PLAYER_MONEY")
+f:RegisterEvent("PLAYER_LEVEL_UP")
+f:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+f:RegisterEvent("PLAYER_UPDATE_RESTING")
+f:RegisterEvent("SKILL_LINES_CHANGED")
+f:SetScript("OnEvent", function()
+  if db and myKey then ns.Core.SafeCall("alt snapshot", A.Snapshot) end
+end)
+A._frame = f
+
 RM.AddModule(A)

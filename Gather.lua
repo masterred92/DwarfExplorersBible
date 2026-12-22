@@ -40,8 +40,13 @@ end
 -- Your current Herbalism or Mining skill (kind "herb" / "ore"), or nil when you don't have it.
 function G.MySkill(kind)
   local function remembered()
-    return ns.RM and ns.RM.Skill and C.SafeNumber(ns.RM.Skill(G.PROF[kind])) or nil
+    local RM = ns.RM
+    if RM and RM.FilterAltKey and RM.FilterAltKey() and RM.ViewSkill then
+      return C.SafeNumber(RM.ViewSkill(G.PROF[kind]))
+    end
+    return RM and RM.Skill and C.SafeNumber(RM.Skill(G.PROF[kind])) or nil
   end
+  if ns.RM and ns.RM.FilterAltKey and ns.RM.FilterAltKey() then return remembered() end
   if not (GetProfessions and GetProfessionInfo) then return remembered() end
   local ok, a, b, c, d, e = pcall(GetProfessions)
   if not ok then return remembered() end

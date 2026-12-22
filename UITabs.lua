@@ -399,7 +399,7 @@ M.RegisterPane("seeds", {
 })
 
 -- Alts ------------------------------------------------------------------------------------------
-local alts = { mode = "craft", filter = "" }
+local alts = { mode = "roster", filter = "" }
 
 -- The recipe "Who can craft" looks at: a crafted item typed in the filter box, else the row you picked in Materials,
 -- else the Materials item itself when something makes it. Returns recipe or nil.
@@ -418,11 +418,22 @@ end
 
 M.ALTS_EMPTY = "Log in on your other characters once and open their professions or bank so DEB can remember them."
 
--- { kind = "item", itemID, name, line2, right1, key } for the mode ("craft" | "mats"), plus a context line.
+-- { kind = "item", itemID, name, line2, right1, key } for the mode ("roster" | "craft" | "mats"), plus a context line.
 function M.AltEntries(mode, filter)
   local A = ns.Alts
   local out = {}
   if not A then return out, "" end
+  if mode == "roster" or mode == nil or mode == "" then
+    local rows, gold = A.Roster(filter)
+    for _, row in ipairs(rows) do
+      local level = row.level and tostring(row.level) or "?"
+      local rested = row.rested and " · rested" or ""
+      out[#out + 1] = { kind = "item", name = ("%s  ·  %s"):format(row.name, level), nameColor = row.color,
+        line2 = row.profs, right1 = row.gold, right2 = row.seen .. rested, key = row.key, roster = true,
+        zone = row.zone, isMe = row.isMe, charName = row.name }
+    end
+    return out, ("Realm gold: %s  ·  Click a character to filter Materials by their professions."):format(A.GoldText(gold))
+  end
   if mode == "mats" then
     for _, row in ipairs(A.WhoHasMats(filter)) do
       local parts = {}
@@ -452,11 +463,13 @@ local function altsRefresh()
   if not alts.list then return end
   local A = ns.Alts
   local entries, context = M.AltEntries(alts.mode, alts.filter)
-  if not A or #A.Characters() <= 1 then entries, context = {}, "" end   -- nothing to compare yet
+  if alts.mode ~= "roster" and (not A or #A.Characters() <= 1) then entries, context = {}, "" end
   alts.context:SetText(context or "")
-  K.setColor(alts.context, alts.mode == "craft" and GOLD or MIST)
+  K.setColor(alts.context, (alts.mode == "craft" or alts.mode == "roster") and GOLD or MIST)
   alts.list.entries = entries
-  if not A or #A.Characters() <= 1 then alts.list.emptyText = M.ALTS_EMPTY
+  if alts.mode == "roster" then
+    alts.list.emptyText = (alts.filter ~= "" and "No character matches that filter." or "No characters recorded yet.")
+  elseif not A or #A.Characters() <= 1 then alts.list.emptyText = M.ALTS_EMPTY
   elseif alts.mode == "craft" then
     local r = M.CraftTarget(alts.filter)
     alts.list.emptyText = r and ("None of your characters has %s yet."):format(r.prof) or "Pick a crafted item in Materials, or type one in the box."
@@ -464,17 +477,28 @@ local function altsRefresh()
   paintToggles(alts.toggles, alts.mode)
   fillSlots(alts.list)
 end
-function M.SetAltsMode(mode) alts.mode = mode == "mats" and "mats" or "craft"; altsRefresh() end
+function M.SetAltsMode(mode)
+  if mode == "mats" or mode == "craft" or mode == "roster" then alts.mode = mode else alts.mode = "roster" end
+  altsRefresh()
+end
 function M.SetAltsFilter(text) alts.filter = text or ""; altsRefresh() end
 function M.AltsMode() return alts.mode end
 
 local function altsClick(e)
-  if e.open then ns.Nav.ShowTab("materials"); M.Navigate(e.open, true) end
+  if e.open then ns.Nav.ShowTab("materials"); M.Navigate(e.open, true)
+  elseif e.roster and e.key then
+    if e.isMe then M.SetFilterAlt(nil) else M.SetFilterAlt(e.key) end
+    M.Settings().filterMine = true
+    ns.Nav.ShowTab("materials")
+    if ns.Core then ns.Core.Print(e.isMe and "recipe filter: this character's professions" or ("recipe filter: " .. (e.charName or e.name) .. "'s professions")) end
+  end
 end
 local function altsTip(e, s)
   GameTooltip:SetOwner(s, "ANCHOR_RIGHT")
   GameTooltip:AddLine(e.name)
   if e.line2 then GameTooltip:AddLine(e.line2, 0.85, 0.85, 0.85, true) end
+  if e.zone then GameTooltip:AddLine(e.zone, 0.7, 0.7, 0.7) end
+  if e.roster then GameTooltip:AddLine("Click: show this character's professions in Materials.", 0.4, 0.8, 1, true) end
   if e.open then GameTooltip:AddLine("Click: open it in Materials.", 0.4, 0.8, 1, true) end
   GameTooltip:Show()
 end
@@ -489,6 +513,7 @@ M.RegisterPane("alts", {
     box:SetScript("OnEnterPressed", function(b) b:ClearFocus() end)
     alts.box = box
     alts.toggles = toggles(pane, {
+      { key = "roster", text = "Roster", w = 78, help = "Every character on this realm: level, professions, gold, rested, last seen." },
       { key = "craft", text = "Who can craft", w = 118, help = "Your characters with the profession for the item picked in Materials (or typed in the box)." },
       { key = "mats", text = "Who has mats", w = 118, help = "Crafting mats on all your characters, most first." },
     }, L.navTop, M.SetAltsMode)

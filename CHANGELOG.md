@@ -1,3 +1,11 @@
+## 1.9.0
+
+- Alt roster on the Alts tab (`/deb alts`): each character on this realm with class colour, level, professions and skill, gold (plus the realm total), rested, and last seen. Click a character to filter Materials by their professions.
+- Recipe items and recipe rows show one line naming alts who already know the recipe or can learn it, for example `Alts: Thoric (Known), Brann (Alchemy 225)`. On by default; `/deb alts tooltip` turns it off.
+- Each login records class, level, zone, gold, rested and profession ranks. Known recipes are still recorded only when that character's profession window opens.
+- `/deb alts remove <name>` forgets a deleted alt. `/deb alts filter <name>` shows that alt's professions in Materials; `/deb alts filter me` returns to this character.
+- Existing `KennyDwarfExplorersBibleDB` saves keep learned recipes, skills, bags, bank and settings.
+
 ## 1.8.3 (2026-12-16)
 
 - Recipe data rebuilt from the build 1.60.1.71427 client tables and that build's server hotfixes. Six new skill-315 recipes are added, one per profession: Blessed Moonwell Water (Alchemy), Dark Iron Brazier (Blacksmithing), Wisplight Lantern (Enchanting), Moongazer's Lens (Engineering), Drums of Glory (Leatherworking) and Shroud of Stars (Tailoring), each taught by its own recipe item. The recipe total goes from 2,091 to 2,097, and recipe items from 1,589 to 1,595. The other 2,091 recipes are unchanged.

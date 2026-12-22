@@ -236,7 +236,8 @@ M.check(width("Count my alts' mats") + 20 + 330 < L.width - 16 - width("999 of 9
 M.check(width("Open a profession window once to use this filter.") + 14 < 330, "the hint ends before the alts checkbox")
 for _, t in ipairs({ "Clear done", "Clear all", "Click again" }) do M.check(width(t) + 16 <= 96, "Shopping button fits: " .. t) end
 M.check(width("Ready to plant") + 16 <= 124 and width("All") + 16 <= 70, "Seeds toggles fit")
-M.check(width("Who can craft") + 16 <= 118 and width("Who has mats") + 16 <= 118, "Alts toggles fit")
+M.check(width("Roster") + 16 <= 78 and width("Who can craft") + 16 <= 118 and width("Who has mats") + 16 <= 118, "Alts toggles fit")
+M.check(20 + L.searchW + 8 <= L.width - 14 - 78 - 6 - 118 - 6 - 118, "Alts search box ends before the Roster toggle")
 M.check(width("Export Drops") + 16 <= 110 and width("Import Drops") + 16 <= 110 and width("+ Shop") + 16 <= 64, "share and + Shop buttons fit")
 for _, s in ipairs({ "Ready to plant", "Ready to hybridize", "Needs a Greenhouse", "In your bank", "In your bags" }) do
   M.check(width(s) <= 616 - 44 - 422 - 8 - 8, "seed status fits beside the role line: " .. s)
@@ -350,13 +351,16 @@ setBag(0, { { 2589, 6 } }); M.fire("BAG_UPDATE_DELAYED"); M.advance(1); bump()
 db.alts["TestRealm-Horde-Bankalt"] = nil; bump()
 N.ShowTab("alts")
 local al = RM.PaneLists().alts
-M.check(al.empty.shown and txt(al.empty) == RM.ALTS_EMPTY, "only one character: the 'log in on your other characters' sentence")
+M.check(RM.AltsMode() == "roster" and #al.entries >= 1 and al.entries[1].name:find("Kenny", 1, true), "roster lists this character even with no alts yet")
+RM.SetAltsMode("craft")
+M.check(al.empty.shown and txt(al.empty) == RM.ALTS_EMPTY, "Who can craft with only one character: the 'log in on your other characters' sentence")
 db.alts["TestRealm-Horde-Bankalt"] = { name = "Bankalt", realm = "TestRealm", faction = "Horde", learned = { [2996] = true },
   skills = { Tailoring = 75 }, bags = { [2589] = 1, [2318] = 5 }, bank = { [2320] = 3 } }
 db.alts["TestRealm-Horde-Lowbie"] = { name = "Lowbie", realm = "TestRealm", faction = "Horde", learned = {}, skills = { Tailoring = 1 }, bags = {}, bank = {} }
 bump()
 RM.State().selected = nil
 RM.Navigate(2996, false)
+RM.SetAltsMode("craft")
 local ae, ctx = RM.AltEntries("craft", "")
 M.check(ctx:find("^Who can craft: Bolt of Linen Cloth") and ae[1].name:find("^Bankalt · Tailoring 75 · Knows recipe") and ae[1].line2:find("Can craft it", 1, true),
   "who can craft: the alt who knows it first")
