@@ -1058,17 +1058,23 @@ if ns.Dungeons then
     if not chars[d.key] then d.key=options[1] end
     local ch=chars[d.key]
     d.rec=ch.rec
-    local profiles=P.profiles[d.rec.class]
-    d.profile=d.profile or profiles[1]
+
+    if B.open or P.request then d.menu:Hide() end
     if B.open then
       if d.key~=M.CharKey() and chars[M.CharKey()] then
         d.key=M.CharKey()
         ch=chars[d.key]
         d.rec=ch.rec
-        d.profile=P.profiles[d.rec.class][1]
+        d.profile=nil
       end
       budget()
       B.open=nil
+    end
+    local profiles=P.profiles[d.rec.class]
+    local saved=M.Settings().dungeonProfiles or {}
+    d.profile=profiles[1]
+    for _,name in ipairs(profiles) do
+      if name==saved[d.key] then d.profile=name end
     end
     if P.request then
       if d.filter=="Budget" then d.filter="Upgrades" end
@@ -1113,11 +1119,13 @@ if ns.Dungeons then
     else d.summary:SetText(#groups.." dungeons · "..status.." · "..d.rec.class.." · Estimates, not guaranteed BiS") end
     d.list.entries=entries
     d.list.emptyText=status:find("^Loading") and "Checking equipment and dungeon sources..."
+      or (d.filter=="Pinned" and "No pins match. Click an item in Upgrades or All to pin it, then choose My pins.")
       or (cheap and "No clear budget upgrade. Keep levelling or try All for other options.")
       or "No results yet. Try All, clear the slot or increase the target level."
     fillSlots(d.list)
   end
   local function reset()
+    d.menu:Hide()
     if FauxScrollFrame_SetOffset then FauxScrollFrame_SetOffset(d.list.scroll,0) end
     d.list.offset=0
     refresh()
@@ -1130,18 +1138,78 @@ if ns.Dungeons then
         b:RegisterForClicks("LeftButtonUp","RightButtonUp")
         b:SetScript("OnClick",function(_,mouse)
           if C.InCombat() then return end
-          fn(mouse=="RightButton" and -1 or 1)
+          if fn(mouse=="RightButton" and -1 or 1) then return end
           reset()
         end)
         K.tip(b,{label,help})
         return b
       end
-      d.target=button(14,72,129,"Character","Cycle your characters, then all nine class previews.",function(step)
+      -- Shared picker, paginated for characters and newly observed zones.
+      local menu=CreateFrame("Frame",nil,pane)
+      d.menu=menu
+      menu:Hide(); menu:EnableMouse(true)
+      menu:SetFrameStrata("DIALOG")
+      menu:SetSize(632,372); menu:SetPoint("TOPLEFT",14,-121)
+      local bg=menu:CreateTexture(nil,"BACKGROUND")
+      bg:SetAllPoints(); bg:SetColorTexture(.09,.064,.035,1)
+      pane:HookScript("OnHide",function() menu:Hide() end)
+      local cells,page,choices,field={},1,{},nil
+      local function paint()
+        for i,b in ipairs(cells) do
+          local v=choices[(page-1)*24+i]
+          b:SetShown(v~=nil)
+          if v then b:SetText((v.key==d[field] and "* " or "")..v.name) end
+        end
+      end
+      local function menuButton(x,y,w,label,fn)
+        local b=CreateFrame("Button",nil,menu,"UIPanelButtonTemplate")
+        b:SetSize(w,24); b:SetPoint("TOPLEFT",x,-y)
+        b:SetText(label); b:SetScript("OnClick",fn)
+        return b
+      end
+      for i=1,24 do
+        cells[i]=menuButton(8+309*((i-1)%2),8+27*math.floor((i-1)/2),307,"",function()
+          if C.InCombat() then return end
+          local choice=choices[(page-1)*24+i]
+          if not choice then return end
+          d[field]=choice.key
+          if field=="key" then d.level=nil end
+          reset()
+        end)
+      end
+      local prev=menuButton(8,338,100,"Previous",function()
+        page=page>1 and page-1 or math.ceil(#choices/24); paint()
+      end)
+      local more=menuButton(110,338,100,"Next",function()
+        page=page%math.ceil(#choices/24)+1; paint()
+      end)
+      menuButton(524,338,100,"Close",function() menu:Hide() end)
+      local function choose(key,values,chars)
+        if field==key and menu:IsShown() then menu:Hide(); return true end
+        field,page,choices=key,1,{}
+        for i,value in ipairs(values) do
+          local ch=chars and chars[value]
+          local name=value
+          if ch then
+            name=ch.key and (ch.name.." · "..ch.rec.class.." · L"..(ch.rec.level or "?")) or ("Preview · "..value)
+          end
+          choices[i]={key=value,name=name}
+          if value==d[key] then page=math.ceil(i/24) end
+        end
+        more:SetShown(#choices>24); prev:SetShown(#choices>24)
+        paint(); menu:Show()
+        return true
+      end
+      d.target=button(14,72,129,"Character","Choose a character or class preview. Right-click for the previous character.",function(step)
+        if step==1 then return choose("key",characters()) end
         d.key=cycle(characters(),d.key,step)
-        d.profile,d.level=nil,nil
+        d.level=nil
       end)
       d.build=button(145,72,136,"Build","Choose a role or specialisation.",function(step)
         d.profile=cycle(P.profiles[d.rec.class],d.profile,step)
+        local settings=M.Settings()
+        settings.dungeonProfiles=settings.dungeonProfiles or {}
+        settings.dungeonProfiles[d.key]=d.profile
       end)
       d.activity=button(283,72,99,"Activity","PvP values survival. Levelling rewards longer use. PvE favours role stats.",function(step)
         if d.filter=="Budget" then d.filter="Upgrades" end
@@ -1156,7 +1224,7 @@ if ns.Dungeons then
         if d.filter=="Budget" then budget() end
       end)
       button(576,72,69,"Retry","Refresh equipment and reload item data.",function() U.Snapshot(); P.Load(true) end)
-      d.where=button(14,97,198,"Dungeon","Cycle dungeons or click a section header to focus it.",function(step)
+      d.where=button(14,97,198,"Dungeon","Choose a dungeon or click a heading to focus it.",function(step)
         local zones={}
         for z in pairs(ns.DungeonData) do zones[#zones+1]=z end
         for _,v in pairs(M.Settings().dungeonFinds or {}) do
@@ -1168,11 +1236,14 @@ if ns.Dungeons then
         end
         table.sort(zones)
         table.insert(zones,1,"All dungeons")
+        if step==1 then return choose("zone",zones) end
         d.zone=cycle(zones,d.zone,step)
       end)
       d.part=button(214,97,102,"Slot","Choose an equipment slot.",function(step)
-        d.slot=cycle({"All slots","Head","Neck","Shoulders","Back","Chest","Wrists","Hands",
-          "Waist","Legs","Feet","Ring","Trinket","Main hand","Off hand","Ranged"},d.slot,step)
+        local slots={"All slots","Head","Neck","Shoulders","Back","Chest","Wrists","Hands",
+          "Waist","Legs","Feet","Ring","Trinket","Main hand","Off hand","Ranged"}
+        if step==1 then return choose("slot",slots) end
+        d.slot=cycle(slots,d.slot,step)
       end)
       button(318,97,99,"Clear filters","Show upgrades for all slots and dungeons.",function()
         d.zone,d.slot,d.filter="All dungeons","All slots","Upgrades"

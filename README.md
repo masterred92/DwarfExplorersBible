@@ -1,10 +1,16 @@
 <p align="center"><img src="media/logo.png" alt="Dwarf Explorer's Bible logo" width="200"></p>
 
-# Dwarf Explorer's Bible (WoW: Forever) v2.0.0
+# Dwarf Explorer's Bible (WoW: Forever) v2.1.0
+
+Click the minimap icon to toggle the guide, Shift-click for budget levelling or right-click for settings. Drag to move it. Use **Settings** in the guide or **Options > AddOns > Dwarf Explorer's Bible** to adjust alerts, tooltips, sharing, upgrade range and budget. Changes save immediately.
+
+- `/deb options` opens settings.
+- `/deb minimap on|off|reset` controls the launcher.
+- `/deb resetui` restores the guide, tracker and minimap positions without clearing data.
 
 ## Dungeon & Twink Planner
 
-Open **Dungeons** with `/deb dungeons` or use `/deb twink 29` for an exact target from 1 to 60. Cycle through your characters and then the nine class previews. Right-click a control to cycle backwards. **Auto** uses the character level, or the top of the current bracket in PvP. Select Auto again to clear a custom level.
+Open **Dungeons** with `/deb dungeons` or use `/deb twink 29` for an exact target from 1 to 60. Click the character, dungeon or slot button to choose from a list. Right-click to go backwards. Each character and class preview remembers its build. **Auto** uses the character level, or the top of the current bracket in PvP. Select Auto again to clear a custom level.
 
 - **PvP** adds survival weight. **PvE** focuses on role performance. **Levelling** gives extra credit to upgrades with a known gap before the next meaningful replacement.
 - Click a dungeon heading to focus it. Click again to return. Click items to pin them for that character. **My pins** shows your list without disturbing the crafting tracker. **Owned** uses equipped items and recorded bag and bank counts. Log into alts and open their banks to refresh them.

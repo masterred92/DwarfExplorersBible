@@ -1166,6 +1166,12 @@ local function build()
   win:SetBackdropColor(LAYOUT.bg[1], LAYOUT.bg[2], LAYOUT.bg[3], LAYOUT.bg[4])
   win:EnableMouse(true); win:SetMovable(true); win:RegisterForDrag("LeftButton")
   win:SetScript("OnDragStart", win.StartMoving); win:SetScript("OnDragStop", win.StopMovingOrSizing)
+  if ns.Options then
+    ns.Options.Anchor(win,"guidePosition")
+    local options=CreateFrame("Button",nil,win,"UIPanelButtonTemplate")
+    options:SetPoint("TOPRIGHT",-257,-9); options:SetSize(78,22); options:SetText("Settings")
+    options:SetScript("OnClick",ns.Options.Open)
+  end
   tinsert(UISpecialFrames, "KennyDwarfExplorersBibleFrame")
   fontString(win, "GameFontNormalLarge", 14, -12):SetText("Dwarf Explorer's Bible")
   local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
