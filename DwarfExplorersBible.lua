@@ -97,6 +97,7 @@ function M.ScanTradeSkill()
   for _, rid in ipairs(T.GetFilteredRecipeIDs() or {}) do
     local info = T.GetRecipeInfo(rid)
     if info and C.Safe(info.learned) == true then
+      if ns.Budget then ns.Budget.Record(char,rid) end
       local sch = T.GetRecipeSchematic and T.GetRecipeSchematic(rid, false)
       local out = sch and C.SafeNumber(sch.outputItemID)
       if out then
@@ -1107,7 +1108,7 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
       "shared drop sources: " .. M.CountKeys(db.dropShares), "order " .. settings.sources,
       "characters " .. M.CountKeys(db.alts), "vendors " .. M.CountKeys(db.vendors.list), "shopping " .. M.CountKeys(db.shopping.items) })
   elseif lc == "help" then
-    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | upgrades | dungeons [1-60] | needs [on|off] | track [stop] | recipesound on|off | tiesound on|off | treasure | gather | share on|off | sources | prefer <id> | order a,b,c | tooltip | altclick | integration auto|standalone|status | nativeprofit | chef | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
+    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | upgrades | dungeons [1-60] | budget [silver] | needs [on|off] | track [stop] | recipesound on|off | tiesound on|off | treasure | gather | share on|off | sources | prefer <id> | order a,b,c | tooltip | altclick | integration auto|standalone|status | nativeprofit | chef | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
     Core.Print("/deb alts roster | craft | mats | tooltip | filter <name>|me | remove <name>")
     Core.Print("source ids: pricelog, auctionator, tsm, auctioneer, scan, baseline (always last)")
   else

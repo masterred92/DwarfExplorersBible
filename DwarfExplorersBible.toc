@@ -40,6 +40,7 @@ DropReference.lua
 Drops.lua
 DungeonData.lua
 Dungeons.lua
+Budget.lua
 DropShare.lua
 ShareData.lua
 RealmShare.lua

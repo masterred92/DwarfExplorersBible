@@ -13,6 +13,11 @@ I.DEBOUNCE = 0.5
 
 -- Saved only for items DEB has a use for.
 function I.Tracked(id)
+  if ns.Budget and ns.Budget.tracked[id] then return true end
+  if ns.Dungeons then
+    local settings=RM.Settings()
+    if ns.Dungeons.tracked[id] or (settings and settings.dungeonFinds and settings.dungeonFinds[id]) then return true end
+  end
   return RM.byReagent[id] ~= nil or RM.byProduct[id] ~= nil or RM.byCamp[id] ~= nil
     or (ns.Seeds ~= nil and ns.Seeds.IsSeedItem(id)) or (ns.Shopping ~= nil and ns.Shopping.Has(id))
 end

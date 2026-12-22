@@ -1012,6 +1012,10 @@ if ns.Dungeons then
     end
     return options,chars
   end
+  local B=ns.Budget
+  local function budget()
+    d.mode,d.filter,d.zone,d.slot,d.level="Levelling","Budget","All dungeons","All slots",nil
+  end
   local function tip(e,b)
     GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
     if GameTooltip.SetHyperlink and e.link then GameTooltip:SetHyperlink(e.link) else GameTooltip:AddLine(e.name) end
@@ -1030,8 +1034,20 @@ if ns.Dungeons then
     if P.Status():find("uncached") then line("Partial data. Longevity bonus paused until Retry succeeds.") end
     if r then line((e.span==0 and "Alternative" or "Next known upgrade").." · L"..r.level.." "..r.name.." · "..r.zone)
     else line("No known 10% step up. Lifespan unknown.") end
-    local scroll,label=P.Enchant(e.slot,d.profile,d.mode)
-    if scroll then line("Enchant to check · "..label.." (#"..scroll..")") end
+    local pick,target=B.Options(e,d.rec,d.profile,d.mode)
+    if pick then
+      local skip=B.Skip(e,pick)
+      if d.filter=="Budget" and skip then line(skip)
+      else
+        line((pick.cost and "Lowest known · " or "Simple option · ")..B.Describe(pick))
+        if not pick.scroll then line(pick.parts) end
+        if d.filter~="Budget" and target and target~=pick then line("Build option · "..B.Describe(target)) end
+        if d.filter=="Budget" and d.rec==M.Char() and pick.cost and pick.cost>0 then
+          line("Shift-click to add this enchant to Shopping.")
+        end
+        line("Estimates exclude tips. Verify prices, stock and enchant requirements.")
+      end
+    end
     line("Estimate only. Check procs, training, quest access and group difficulty.")
     line(d.pins[e.itemID] and "Click to unpin." or "Click to pin for this character or preview.")
     GameTooltip:Show()
@@ -1044,7 +1060,20 @@ if ns.Dungeons then
     d.rec=ch.rec
     local profiles=P.profiles[d.rec.class]
     d.profile=d.profile or profiles[1]
-    if P.request then d.level=P.request; P.request=nil end
+    if B.open then
+      if d.key~=M.CharKey() and chars[M.CharKey()] then
+        d.key=M.CharKey()
+        ch=chars[d.key]
+        d.rec=ch.rec
+        d.profile=P.profiles[d.rec.class][1]
+      end
+      budget()
+      B.open=nil
+    end
+    if P.request then
+      if d.filter=="Budget" then d.filter="Upgrades" end
+      d.level=P.request; P.request=nil
+    end
     local level=d.level or d.rec.level or 1
     if d.mode=="PvP" and not d.level then level=math.min(60,math.max(19,math.floor(level/10)*10+9)) end
     d.target:SetText(ch.name)
@@ -1059,21 +1088,32 @@ if ns.Dungeons then
     settings.dungeonPins[d.key]=settings.dungeonPins[d.key] or {}
     d.pins=settings.dungeonPins[d.key]
     P.Load()
-    local rows,status=P.Plan(d.rec,d.profile,d.mode,level)
-    local groups=P.Groups(rows,d.filter,d.slot~="All slots" and d.slot or nil,d.pins,
-      d.zone~="All dungeons" and d.zone or nil)
+    local rows,status=P.Plan(d.rec,d.profile,d.mode,level,nil,nil,d.filter=="Budget")
+    local slot=d.slot~="All slots" and d.slot or nil
+    local zone=d.zone~="All dungeons" and d.zone or nil
+    local cheap=d.filter=="Budget"
+    local groups=cheap and B.Run(rows,slot,zone) or P.Groups(rows,d.filter,slot,d.pins,zone)
     local entries={}
     for _,g in ipairs(groups) do
-      entries[#entries+1]={kind="section",text=g.zone,right=g.n.." upgrade slots · "..#g.rows.." items"}
+      local title=cheap and not g.rows[1].have and ("Run next · "..g.zone) or g.zone
+      entries[#entries+1]={kind="section",text=title,right=g.n.." upgrade slots · "..#g.rows.." items"}
       for _,e in ipairs(g.rows) do
+        if cheap then
+          local q=B.Options(e,d.rec,d.profile,d.mode)
+          local skip=B.Skip(e,q)
+          e.line2=e.slot.." · "..e.source.boss.." · "..(skip or B.Describe(q))
+        end
         if d.pins[e.itemID] then e.name="* "..e.name end
         e.nameColor=d.pins[e.itemID] and GOLD or e.have and MIST or BRIGHT
         entries[#entries+1]=e
       end
     end
-    d.summary:SetText(#groups.." dungeons · "..status.." · "..d.rec.class.." · Estimates, not guaranteed BiS")
+    if cheap then
+      d.summary:SetText("Balling on a Budget · "..(B.Cap()/100).."s per enchant · "..status.." · Tips extra")
+    else d.summary:SetText(#groups.." dungeons · "..status.." · "..d.rec.class.." · Estimates, not guaranteed BiS") end
     d.list.entries=entries
     d.list.emptyText=status:find("^Loading") and "Checking equipment and dungeon sources..."
+      or (cheap and "No clear budget upgrade. Keep levelling or try All for other options.")
       or "No results yet. Try All, clear the slot or increase the target level."
     fillSlots(d.list)
   end
@@ -1104,6 +1144,7 @@ if ns.Dungeons then
         d.profile=cycle(P.profiles[d.rec.class],d.profile,step)
       end)
       d.activity=button(283,72,99,"Activity","PvP values survival. Levelling rewards longer use. PvE favours role stats.",function(step)
+        if d.filter=="Budget" then d.filter="Upgrades" end
         d.mode=cycle({"Levelling","PvE","PvP"},d.mode,step)
       end)
       d.cap=button(384,72,81,"Level","Auto follows your level or PvP bracket. Use /deb twink 24 for an exact level.",function(step)
@@ -1111,10 +1152,11 @@ if ns.Dungeons then
         d.level=cap~=0 and cap or nil
       end)
       d.view=button(467,72,107,"View","Top slots selects one upgrade per slot. All includes unscored effects.",function(step)
-        d.filter=cycle({"Upgrades","Top slots","All","Owned","Pinned"},d.filter,step)
+        d.filter=cycle({"Upgrades","Top slots","All","Owned","Pinned","Budget"},d.filter,step)
+        if d.filter=="Budget" then budget() end
       end)
       button(576,72,69,"Retry","Refresh equipment and reload item data.",function() U.Snapshot(); P.Load(true) end)
-      d.where=button(14,97,260,"Dungeon","Cycle dungeons or click a section header to focus it.",function(step)
+      d.where=button(14,97,198,"Dungeon","Cycle dungeons or click a section header to focus it.",function(step)
         local zones={}
         for z in pairs(ns.DungeonData) do zones[#zones+1]=z end
         for _,v in pairs(M.Settings().dungeonFinds or {}) do
@@ -1128,24 +1170,31 @@ if ns.Dungeons then
         table.insert(zones,1,"All dungeons")
         d.zone=cycle(zones,d.zone,step)
       end)
-      d.part=button(276,97,123,"Slot","Choose an equipment slot.",function(step)
+      d.part=button(214,97,102,"Slot","Choose an equipment slot.",function(step)
         d.slot=cycle({"All slots","Head","Neck","Shoulders","Back","Chest","Wrists","Hands",
           "Waist","Legs","Feet","Ring","Trinket","Main hand","Off hand","Ranged"},d.slot,step)
       end)
-      button(401,97,115,"Clear filters","Show upgrades for all slots and dungeons.",function()
+      button(318,97,99,"Clear filters","Show upgrades for all slots and dungeons.",function()
         d.zone,d.slot,d.filter="All dungeons","All slots","Upgrades"
       end)
-      button(518,97,127,"My pins","Show saved targets within the level and class restrictions.",function()
+      button(419,97,77,"My pins","Show saved targets within the level and class restrictions.",function()
         d.zone,d.slot,d.filter="All dungeons","All slots","Pinned"
       end)
+      button(498,97,147,"Balling on a Budget","Level with owned gear and one dungeon. Set a per-enchant cap with /deb budget 25 (silver).",budget)
       d.summary=K.fontString(pane,"GameFontHighlight",14,-124)
       d.summary:SetWidth(628); d.summary:SetJustifyH("LEFT"); d.summary:SetWordWrap(false)
       d.list=buildSlots(pane,"KennyDwarfExplorersBibleDungeonScroll",144,12,function(e)
         if C.InCombat() then return end
         if e.itemID then
+          if d.filter=="Budget" and IsShiftKeyDown and IsShiftKeyDown() then
+            local q=B.Options(e,d.rec,d.profile,d.mode)
+            if d.rec==M.Char() and not B.Skip(e,q) then B.Shop(q) end
+            return
+          end
           d.pins[e.itemID]=not d.pins[e.itemID] or nil
           refresh()
         else
+          if d.filter=="Budget" then return end
           d.zone=d.zone==e.text and "All dungeons" or e.text
           reset()
         end

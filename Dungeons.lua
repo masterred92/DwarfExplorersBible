@@ -89,8 +89,9 @@ function P.Enchant(slot,spec,mode)
 end
 
 local byNPC={}
+P.tracked={[7001]=true}
 for zone,bosses in pairs(ns.DungeonData) do
-  for id in pairs(bosses) do if type(id)=="number" then byNPC[id]=zone end end
+  for id in pairs(bosses) do if type(id)=="number" then byNPC[id]=zone; for j=3,#bosses[id],2 do P.tracked[bosses[id][j]]=true end end end
 end
 local dirty=true
 function P.Observe(items)
@@ -112,6 +113,7 @@ local index,cache,queue,missing,running={}, {}, {},0,false
 local function sources()
   index={}
   local function add(id,zone,boss,seen,n,entry)
+    P.tracked[id]=true
     index[id]=index[id] or {}
     if not index[id][zone] or (seen or 0)>(index[id][zone].seen or 0) then
       index[id][zone]={zone=zone,boss=boss,seen=seen,n=n,entry=entry}
@@ -138,6 +140,7 @@ local function sources()
     end
   end
   add(7001,"Blackfathom Deeps","Blackfathom Villainy · quest",nil,nil,18)
+  index[7001]["Blackfathom Deeps"].quest=true
   for id,v in pairs(M.Settings().dungeonFinds or {}) do
     local data=ns.DungeonData[v.zone]
     add(id,v.zone,"Personal sighting · NPC #"..v.cid,nil,nil,data and data.entry or 0)
@@ -240,7 +243,7 @@ local function owned(rec,id)
   if (rec.bags or {})[id] and rec.bags[id]>0 then return "Bags" end
   if (rec.bank or {})[id] and rec.bank[id]>0 then return "Bank" end
 end
-function P.Plan(rec,spec,mode,level,items,locations)
+function P.Plan(rec,spec,mode,level,items,locations,budget)
   if not items and (running or #queue>0) then return {},P.Status() end
   local gear,cats,values,worn,rows,pool={},{},{},{},{},{}
   if rec.gear then
@@ -277,7 +280,9 @@ function P.Plan(rec,spec,mode,level,items,locations)
     local nextItem
     if e.group then
       for _,r in ipairs(pool[e.group]) do
-        if r.itemID~=e.itemID and r.level<=60 and r.value>=e.value*1.10 and
+        local available=not budget or r.have or r.source.quest or
+          (r.source.n and r.source.n>=5 and r.source.seen/r.source.n>=.1)
+        if available and r.itemID~=e.itemID and r.level<=60 and r.value>=e.value*1.10 and
           earlier(r,nextItem) then
           nextItem=r
         end
