@@ -11,7 +11,8 @@ local SCHEMA = 4
 -- filterMakeNow = "Make now" (craftable from your bags + bank; makeNowAlts adds what your alts hold).
 -- bestSkillUp sorts orange > yellow > green, cheapest per skill point.
 local DEFAULTS = { sources = table.concat(P.DEFAULT_ORDER, ","), tooltip = true, altClick = true, realmShare = true, ahCut = 0.05, chainDepth = 3,
-  filterKnown = false, filterMine = true, filterPriced = false, filterMakeNow = false, makeNowAlts = false, bestSkillUp = false, nativeProfit = false }
+  filterKnown = false, filterMine = true, filterPriced = false, filterMakeNow = false, makeNowAlts = false, bestSkillUp = false, nativeProfit = false,
+  altTooltip = true }
 local db, settings, char, charKey
 M.byReagent, M.byProduct, M.recipes, M.byCamp = {}, {}, {}, {}
 
@@ -117,6 +118,7 @@ function M.ScanTradeSkill()
       end
     end
   end
+  if ns.Cache then ns.Cache.Bump() end
   return n
 end
 
@@ -370,7 +372,7 @@ end
 
 -- Recipe difficulty for your skill, the way the profession window colours it.
 function M.Difficulty(r)
-  local s = M.Skill(r.prof)
+  local s = M.ViewSkill(r.prof)
   if not (s and r.skill and r.grey and r.grey > 0) then return nil end
   if s < r.skill then return "orange" end
   if s < (r.skill + r.grey) / 2 then return "yellow" end
@@ -451,8 +453,40 @@ end
 
 -- "Show only" filters ------------------------------------------------------------------------
 -- Your professions are the ones the addon has seen in your profession windows.
-function M.HasProfessions() return char ~= nil and next(char.skills) ~= nil end
-function M.MyProfession(r) return char ~= nil and char.skills[r.prof] ~= nil end
+-- filterAlt, when set, uses that character's recorded professions so you can plan an alt without relogging.
+function M.FilterChar()
+  local key = settings and settings.filterAlt
+  if key and db and db.alts[key] then return db.alts[key], key end
+  return char, charKey
+end
+function M.FilterAltKey()
+  local _, key = M.FilterChar()
+  if key and key ~= charKey then return key end
+  return nil
+end
+function M.FilterAltName()
+  local rec, key = M.FilterChar()
+  if key and key ~= charKey and rec then return rec.name or key:match("([^%-]+)$") end
+  return nil
+end
+function M.SetFilterAlt(key)
+  if not settings then return end
+  if key and db and db.alts[key] and key ~= charKey then settings.filterAlt = key
+  else settings.filterAlt = nil end
+  if ns.Cache then ns.Cache.Bump() end
+end
+function M.HasProfessions()
+  local c = M.FilterChar()
+  return c ~= nil and next(c.skills or {}) ~= nil
+end
+function M.MyProfession(r)
+  local c = M.FilterChar()
+  return c ~= nil and c.skills ~= nil and c.skills[r.prof] ~= nil
+end
+function M.ViewSkill(prof)
+  local c = M.FilterChar()
+  return c and c.skills and c.skills[prof]
+end
 
 -- Keeps the entries ({ r, pr }) that pass the ticked filters. Until you've opened a profession window there is
 -- nothing to match "My professions" against, so that box lets everything through.
@@ -641,6 +675,7 @@ end
 local function addAllLines(tooltip, itemID, expanded)
   addLines(tooltip, itemID, expanded)
   if ns.Learn then ns.Learn.AddTooltip(tooltip, itemID) end
+  if ns.Alts then ns.Alts.AddTooltip(tooltip, itemID) end
   if ns.Fishing then ns.Fishing.AddTooltip(tooltip, itemID) end
   if ns.Treasure then ns.Treasure.AddTooltip(tooltip, itemID) end
   if ns.Gather then ns.Gather.AddTooltip(tooltip, itemID, expanded == nil and shiftDown() or expanded) end
@@ -779,6 +814,7 @@ f:SetScript("OnEvent", function(_, event, arg1)
     end
   elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" then
     queueScan()
+    if ns.Alts then Core.SafeCall("alt snapshot", ns.Alts.Snapshot) end
   elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
     if C.InCombat() then return end
     Core.SafeCall("browse", function()
@@ -806,6 +842,32 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
   if not settings then return end
   local Nav = ns.Nav
   if lc == "" then if M.Toggle then M.Toggle() end
+  elseif lc == "alts" then
+    local sub, rest = arg:match("^(%S*)%s*(.-)$")
+    local sl = (sub or ""):lower()
+    if sl == "remove" or sl == "forget" then
+      if rest == "" then Core.Print("usage: /deb alts remove <name>")
+      elseif ns.Alts.ForgetName(rest) then Core.Print("forgot " .. rest .. ". Log in on that character to record it again.")
+      else Core.Print("no other character named '" .. rest .. "' on this account.") end
+    elseif sl == "tooltip" then
+      settings.altTooltip = not settings.altTooltip
+      Core.Print("alt recipe tooltip " .. (settings.altTooltip and "on" or "off"))
+    elseif sl == "filter" then
+      local who = rest:lower()
+      if who == "" or who == "me" or who == "off" then
+        M.SetFilterAlt(nil); Core.Print("recipe filter: this character's professions")
+      else
+        local key = ns.Alts.FindByName(rest)
+        if key then M.SetFilterAlt(key); settings.filterMine = true; Core.Print("recipe filter: " .. rest .. "'s professions")
+        else Core.Print("no other character named '" .. rest .. "'. /deb alts filter me clears it.") end
+      end
+      if M.Refresh then M.Refresh() end
+    elseif sl == "craft" or sl == "mats" or sl == "roster" or sl == "" then
+      if M.SetAltsMode then M.SetAltsMode(sl == "" and "roster" or sl) end
+      Nav.Slash("alts", "")
+    else
+      Core.Print("usage: /deb alts | roster | craft | mats | tooltip | filter <name>|me | remove <name>")
+    end
   elseif Nav and Nav.SLASH[lc] then Nav.Slash(lc, arg)
   elseif lc == "share" then
     local a = arg:lower()
@@ -876,6 +938,7 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
       "characters " .. M.CountKeys(db.alts), "vendors " .. M.CountKeys(db.vendors.list), "shopping " .. M.CountKeys(db.shopping.items) })
   elseif lc == "help" then
     Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | treasure | gather | share on|off | sources | prefer <id> | order a,b,c | tooltip | altclick | nativeprofit | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
+    Core.Print("/deb alts roster | craft | mats | tooltip | filter <name>|me | remove <name>")
     Core.Print("source ids: pricelog, auctionator, tsm, auctioneer, scan, baseline (always last)")
   else
     local id = M.ParseItem(msg)

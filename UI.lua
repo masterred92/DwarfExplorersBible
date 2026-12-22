@@ -168,9 +168,10 @@ function M.RowText(e)
   local nextN = #(M.byReagent[r.product] or {})
   local name = M.Name(r.product) .. "|cffffffff" .. qty .. "|r" .. (nextN > 0 and ("  |cff66ccff> " .. nextN .. " more use" .. (nextN == 1 and "" or "s") .. "|r") or "")
   local money = M.ProfitText(r)
-  local skill = M.Skill(r.prof)
+  local skill = M.ViewSkill(r.prof)
   local d = M.Difficulty(r)
-  local right = profSkill(r) .. (d == "orange" and skill and (" (you " .. skill .. ")") or "")
+  local who = M.FilterAltName()
+  local right = profSkill(r) .. (d == "orange" and skill and ((" (%s %d)"):format(who or "you", skill)) or "")
   right = right .. (M.Knows(r) and (" " .. READY) or "  |cffff8080not learned|r")
   return name, money, M.ReagentLine(r), right, d
 end
@@ -503,7 +504,7 @@ local KEYS = {
   materials = "Colours:  |cffff8040orange|r skill too low   |cffffff00yellow|r / |cff40bf40green|r skill-up   |cff808080grey|r no skill-up",
   shopping = "Tick a line when you have it. Vendors and alts come first, so you spend less at the AH.",
   seeds = "Information only: DEB never plants or uses anything for you.",
-  alts = "Each character updates when you log in on it and open its professions and bank.",
+  alts = "Click a character to filter Materials by their professions. /deb alts remove <name>",
   treasure = "Only what you and your group have opened: contents show what players saw, not a full loot table.",
 }
 M.FOOT_KEYS = KEYS
@@ -576,6 +577,7 @@ local function rowTooltip(row)
   local tools = M.Tools(e.r)
   if tools then GameTooltip:AddLine("Needs: " .. table.concat(tools, ", "), 0.7, 0.7, 0.7, true) end
   if ns.Learn then ns.Learn.AddRecipeLines(GameTooltip, e.r) end
+  if ns.Alts then ns.Alts.AddRecipeLine(GameTooltip, e.r) end
   for _, g in ipairs(e.r.reagents) do
     local p, label = M.ReagentPrice(g.id)
     GameTooltip:AddDoubleLine(g.n .. "x " .. M.Name(g.id), p and (C.Money(p * g.n) .. " (" .. label .. ")") or "no price", 1, 1, 1, 0.9, 0.9, 0.9)
@@ -629,6 +631,8 @@ end
 -- The grey hint under the filters while "My professions" has nothing to match yet.
 function M.FilterHint()
   local s = M.Settings()
+  local alt = M.FilterAltName()
+  if alt and s and s.filterMine then return ("Showing %s's professions."):format(alt) end
   if s and s.filterMine and not M.HasProfessions() then return "Open a profession window once to use this filter." end
   return nil
 end
@@ -807,7 +811,7 @@ local TAB_TIPS = {
   materials = "What a material crafts into, what it's worth and where to get it.",
   shopping = "Your shopping list: vendor first, then your alts, then the Auction House.",
   seeds = "Herb seeds, the Greenhouse and the Seed Hybridizer in your bags and bank.",
-  alts = "Which of your characters can craft something, and who holds which mats.",
+  alts = "Your characters on this realm: roster, who can craft, and who holds which mats.",
   treasure = "Chests, crates, lockboxes and trunks you've opened, by zone, and what was inside.",
 }
 local function paintTabs(current)

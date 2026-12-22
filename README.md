@@ -1,8 +1,10 @@
 <p align="center"><img src="media/logo.png" alt="Dwarf Explorer's Bible logo" width="200"></p>
 
-# Dwarf Explorer's Bible (WoW: Forever) v1.8.0
+# Dwarf Explorer's Bible (WoW: Forever) v1.9.0
 
-New in 1.8.0: gathering routes for herbs and ore: `/deb gather`, node skills and the best zones for your skill, on tooltips.
+New in 1.9.0: an alt roster (`/deb alts`) with gold, professions and last seen; recipe tooltips name alts who know or can learn a recipe; click an alt to filter Materials by their professions.
+
+In 1.8.0: gathering routes for herbs and ore: `/deb gather`, node skills and the best zones for your skill, on tooltips.
 
 In 1.7.0: a Treasure tab and "Found in" tooltip lines for the chests, crates, lockboxes and trunks you open.
 
@@ -28,7 +30,7 @@ In 1.6.0: where each recipe is learned ("Learn from:"), a passive fishing log wi
 - **Five tabs:** Materials, Shopping, Seeds, Alts and Treasure (`/deb`, `/deb shop`, `/deb seeds`, `/deb alts`, `/deb treasure`).
 - **Bags and bank:** counts per character (the bank is read while it's open and remembered). Tooltips say "You have 6 (2 bags, 4 bank)"; hold Shift for your alts' counts and the price's age.
 - **Shopping list:** add a recipe's missing mats or single items. Each line is sorted into Vendor (grouped by remembered merchant, with a copper subtotal), Grab from Alt or AH. With the Auction House open, clicking a line types its name into the AH search and runs it; nothing is ever bought for you. A line with no known price says so instead of counting as 0g.
-- **Alts:** who can craft a recipe and who has the mats, across your characters on this realm.
+- **Alts:** a roster of your characters on this realm (level, professions, gold, rested, last seen), who can craft a recipe, and who has the mats. Recipe tooltips add one line such as `Alts: Thoric (Known), Brann (Alchemy 225)`. Click a roster row, or `/deb alts filter <name>`, to see that alt's professions in Materials without relogging. `/deb alts tooltip` hides the recipe line; `/deb alts remove <name>` forgets a deleted alt.
 - **Make now and Best skill-up:** show only what your bags and bank can craft now (optionally with your alts' mats), or sort by orange, yellow, green and cheapest per expected skill point.
 - **Seeds:** herb seeds, the Greenhouse and the Seed Hybridizer in your bags, what each seed is reported to grow into, and whether you're ready to plant. The seed tooltip lists exact bag and slot locations ("In your bags: bag N slot M"); nothing is planted or used for you.
 - **Buy all vs mats in bags:** profit if you buy every reagent, and out-of-pocket profit using what you already hold.
@@ -93,7 +95,7 @@ CommunityDrops.lua uses observed WoW Forever data from [Forever Drop Tables cont
 Reverse lookups exist ([Recipe Master by BrenoLudgero](https://www.curseforge.com/wow/addons/recipe-master), ATT, Auctionator's crafting info, TSM's crafting tab, CraftSim on retail, Crafting Dictionary on retail), but they either track which recipes you're missing, price recipes you already know, or start from the recipe rather than the material. This one starts from the material, prices every option from your own AH addon, and lets you walk the chain material > intermediate > final, like the Guide in Terraria.
 
 ## Commands
-`/deb` (or `/craftguide`) open · `/deb <name, link or itemID>` · `materials` · `shop` (`shop <item> [count]`, `shop clear`, `shop cleardone`) · `seeds` · `alts` · `sources` · `prefer <id>` · `order a,b,c` · `tooltip` · `altclick` · `export` · `import` · `report` · `help`. Source ids: `pricelog`, `auctionator`, `tsm`, `auctioneer`, `scan`, `baseline`.
+`/deb` (or `/craftguide`) open · `/deb <name, link or itemID>` · `materials` · `shop` (`shop <item> [count]`, `shop clear`, `shop cleardone`) · `seeds` · `alts` (`alts roster`, `alts craft`, `alts mats`, `alts tooltip`, `alts filter <name>|me`, `alts remove <name>`) · `sources` · `prefer <id>` · `order a,b,c` · `tooltip` · `altclick` · `export` · `import` · `report` · `help`. Source ids: `pricelog`, `auctionator`, `tsm`, `auctioneer`, `scan`, `baseline`.
 
 With a compatible PriceLog, expanded tooltips display seven-day asking-price observations, not completed sales.
 
@@ -113,6 +115,7 @@ Put the `DwarfExplorersBible` folder in `World of Warcraft\_forever_\Interface\A
 4. Type "copp" in the search box: results appear as you type; Enter opens the top one. Untick My professions, `/reload`: it stays unticked.
 5. In the open world, kill two identifiable mobs of one type. Loot one corpse and reopen it. The tooltip should gain two recorded party kills and one looted corpse.
 6. Open each profession window: your known recipes turn green and your skill shows; a Forever-only recipe appears with "from your profession window".
+6b. `/deb alts` lists this character. Log in on an alt, open a profession, then on the main hover a recipe that alt knows: one `Alts:` line. `/deb alts filter <alt>` shows that alt's professions in Materials. `/deb alts tooltip` hides the line. `/deb alts remove <deleted>` drops a gone character.
 7. With Auctionator installed and a scan done, prices say "(Auctionator)". Turn it off: an AH search you do shows "(Dwarf Explorer's Bible scan)".
 8. `/deb prefer scan` and `/deb sources` show the new order; it survives `/reload`.
 9. Titan Panel or another broker display shows the launcher.
