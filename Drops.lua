@@ -121,7 +121,7 @@ function L.ReadWindow()
   if C.IsSecret(n) then return nil, "hidden" end
   n = C.SafeNumber(n)
   if not n or n <= 0 then return nil, "empty" end
-  local corpses = {}
+  local corpses, equipment = {}, {}
   for slot = 1, n do
     local kind = ns.Loot.Type(slot)
     if C.IsSecret(kind) then return nil, "hidden" end
@@ -138,6 +138,7 @@ function L.ReadWindow()
       if kind == SLOT_ITEM and not id then return nil, "hidden item" end
       if id then
         local classID = C.GetItemClass(id)
+        if (classID==2 or classID==4) and #srcs==1 then equipment[id]=srcs[1] end
         local extra = (ns.Learn and ns.Learn.IsRecipeItem(id)) or (ns.Treasure and ns.Treasure.Lock(id) ~= nil)   -- recipe items, lockboxes
         if not classID and not M.byReagent[id] and not extra then return nil, "hidden item" end
         if classID == TRADE_GOODS or M.byReagent[id] or extra then
@@ -146,7 +147,7 @@ function L.ReadWindow()
       end
     end
   end
-  return corpses
+  return corpses, nil, equipment
 end
 
 -- Every corpse GUID in the open window that the client lets us read (used to retire a window we had to skip).
@@ -247,7 +248,7 @@ local function record(isFromItem)
   if recent == "pickpocket" then return 0, "pick pocket" end
   local gk = recent == "open" and ns.Zones and ns.Zones.gatherSpells[lastCast.spell or -1]
   if ns.Treasure and recent ~= "skin" and not gk then ns.Treasure.OnObjectLoot() end   -- a chest or other world object
-  local corpses, why = L.ReadWindow()
+  local corpses, why, equipment = L.ReadWindow()
   if not corpses then
     if why ~= "empty" and why ~= "no loot API" then retire(L.ReadableCorpses(recent)) end
     return 0, why
@@ -262,6 +263,9 @@ local function record(isFromItem)
     return 0, "gathering"
   end
   learnTargetName(corpses)
+  if ns.Dungeons and not fromTarget and equipment and next(equipment) then
+    Core.SafeCall("dungeon loot",ns.Dungeons.Observe,equipment)
+  end
   local n = L.Record(corpses)
   if n > 0 and ns.DropShare and ns.DropShare.OnPersonalChange then ns.DropShare.OnPersonalChange() end
   return n

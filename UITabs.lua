@@ -987,3 +987,170 @@ M.RegisterPane("needs",{
   refresh=refreshNeeds,
   wheel=function(d) if needs.list then wheel(needs.list,d) end end,
 })
+
+-- Dungeon gear uses the same fixed-height list and palette as the other panes.
+if ns.Dungeons then
+  local P=ns.Dungeons
+  local d={mode="Levelling",filter="Upgrades",slot="All slots",zone="All dungeons"}
+  local function cycle(options,current,step)
+    for i,v in ipairs(options) do
+      if v==current then return options[(i-1+step)%#options+1] end
+    end
+    return options[1]
+  end
+  local function characters()
+    local options,chars={},{}
+    for _,ch in ipairs(ns.Alts.Characters()) do
+      if (ch.isMe or ch.mailable) and P.profiles[ch.rec.class] then
+        options[#options+1]=ch.key
+        chars[ch.key]=ch
+      end
+    end
+    for _,class in ipairs(P.classes) do
+      options[#options+1]=class
+      chars[class]={name=class,rec={class=class,level=19}}
+    end
+    return options,chars
+  end
+  local function tip(e,b)
+    GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
+    if GameTooltip.SetHyperlink and e.link then GameTooltip:SetHyperlink(e.link) else GameTooltip:AddLine(e.name) end
+    local function line(t) GameTooltip:AddLine(t,.9,.84,.66,true) end
+    line(e.zone.." · "..e.line2)
+    local s=e.source
+    if s.seen then
+      line(("Community sample · %d/%d opened%s"):format(s.seen,s.n,
+        s.n>=20 and (" (~%.1f%%)"):format(100*s.seen/s.n) or " · small sample"))
+    end
+    if s.entry==0 then line("Entrance level unconfirmed.") end
+    if e.old then line("Compared with "..e.old.name); line(U.Diff(e)) end
+    if e.gain then line(("%+.1f weighted points · %s · %s"):format(e.gain,d.profile,d.mode)) end
+    if e.check then line(e.check) end
+    local r=e.nextItem
+    if r then line((e.span==0 and "Alternative" or "Next known upgrade").." · L"..r.level.." "..r.name.." · "..r.zone)
+    else line("No known 10% step up. Lifespan unknown.") end
+    local scroll,label=P.Enchant(e.slot,d.profile,d.mode)
+    if scroll then line("Enchant to check · "..label.." (#"..scroll..")") end
+    line("Estimate only. Check procs, training, quest access and group difficulty.")
+    line(d.pins[e.itemID] and "Click to unpin." or "Click to pin for this character or preview.")
+    GameTooltip:Show()
+  end
+  local function refresh()
+    if not d.list or C.InCombat() then return end
+    local options,chars=characters()
+    if not chars[d.key] then d.key=options[1] end
+    local ch=chars[d.key]
+    d.rec=ch.rec
+    local profiles=P.profiles[d.rec.class]
+    d.profile=d.profile or profiles[1]
+    if P.request then d.level=P.request; P.request=nil end
+    local level=d.level or d.rec.level or 1
+    if d.mode=="PvP" and not d.level then level=math.min(60,math.max(19,math.floor(level/10)*10+9)) end
+    d.target:SetText(ch.name)
+    d.build:SetText(d.profile)
+    d.activity:SetText(d.mode)
+    d.cap:SetText((d.level and "L" or "Auto ")..level)
+    d.view:SetText(d.filter)
+    d.where:SetText(d.zone)
+    d.part:SetText(d.slot)
+    local settings=M.Settings()
+    settings.dungeonPins=settings.dungeonPins or {}
+    settings.dungeonPins[d.key]=settings.dungeonPins[d.key] or {}
+    d.pins=settings.dungeonPins[d.key]
+    P.Load()
+    local rows,status=P.Plan(d.rec,d.profile,d.mode,level)
+    local groups=P.Groups(rows,d.filter,d.slot~="All slots" and d.slot or nil,d.pins,
+      d.zone~="All dungeons" and d.zone or nil)
+    local entries={}
+    for _,g in ipairs(groups) do
+      entries[#entries+1]={kind="section",text=g.zone,right=g.n.." upgrade slots · "..#g.rows.." items"}
+      for _,e in ipairs(g.rows) do
+        if d.pins[e.itemID] then e.name="* "..e.name end
+        e.nameColor=d.pins[e.itemID] and GOLD or e.have and MIST or BRIGHT
+        entries[#entries+1]=e
+      end
+    end
+    d.summary:SetText(#groups.." dungeons · "..status.." · "..d.rec.class.." · Estimates, not guaranteed BiS")
+    d.list.entries=entries
+    d.list.emptyText="No results yet. Try All, clear the slot or increase the target level."
+    fillSlots(d.list)
+  end
+  local function reset()
+    if FauxScrollFrame_SetOffset then FauxScrollFrame_SetOffset(d.list.scroll,0) end
+    d.list.offset=0
+    refresh()
+  end
+  M.RegisterPane("dungeons",{
+    build=function(pane)
+      local function button(x,y,w,label,help,fn)
+        local b=CreateFrame("Button",nil,pane,"UIPanelButtonTemplate")
+        b:SetPoint("TOPLEFT",x,-y); b:SetSize(w,22); b:SetText(label)
+        b:RegisterForClicks("LeftButtonUp","RightButtonUp")
+        b:SetScript("OnClick",function(_,mouse)
+          if C.InCombat() then return end
+          fn(mouse=="RightButton" and -1 or 1)
+          reset()
+        end)
+        K.tip(b,{label,help})
+        return b
+      end
+      d.target=button(14,72,129,"Character","Cycle your characters, then all nine class previews.",function(step)
+        d.key=cycle(characters(),d.key,step)
+        d.profile,d.level=nil,nil
+      end)
+      d.build=button(145,72,136,"Build","Choose a role or specialisation.",function(step)
+        d.profile=cycle(P.profiles[d.rec.class],d.profile,step)
+      end)
+      d.activity=button(283,72,99,"Activity","PvP values survival. Levelling rewards longer use. PvE favours role stats.",function(step)
+        d.mode=cycle({"Levelling","PvE","PvP"},d.mode,step)
+      end)
+      d.cap=button(384,72,81,"Level","Auto follows your level or PvP bracket. Use /deb twink 24 for an exact level.",function(step)
+        local cap=cycle({0,19,29,39,49,59,60},d.level or 0,step)
+        d.level=cap~=0 and cap or nil
+      end)
+      d.view=button(467,72,107,"View","Top slots selects one upgrade per slot. All includes unscored effects.",function(step)
+        d.filter=cycle({"Upgrades","Top slots","All","Owned","Pinned"},d.filter,step)
+      end)
+      button(576,72,69,"Retry","Refresh equipment and reload item data.",function() U.Snapshot(); P.Load(true) end)
+      d.where=button(14,97,260,"Dungeon","Cycle dungeons or click a section header to focus it.",function(step)
+        local zones={}
+        for z in pairs(ns.DungeonData) do zones[#zones+1]=z end
+        for _,v in pairs(M.Settings().dungeonFinds or {}) do
+          if not ns.DungeonData[v.zone] then
+            local found=false
+            for _,z in ipairs(zones) do if z==v.zone then found=true end end
+            if not found then zones[#zones+1]=v.zone end
+          end
+        end
+        table.sort(zones)
+        table.insert(zones,1,"All dungeons")
+        d.zone=cycle(zones,d.zone,step)
+      end)
+      d.part=button(276,97,123,"Slot","Choose an equipment slot.",function(step)
+        d.slot=cycle({"All slots","Head","Neck","Shoulders","Back","Chest","Wrists","Hands",
+          "Waist","Legs","Feet","Ring","Trinket","Main hand","Off hand","Ranged"},d.slot,step)
+      end)
+      button(401,97,115,"Clear filters","Show upgrades for all slots and dungeons.",function()
+        d.zone,d.slot,d.filter="All dungeons","All slots","Upgrades"
+      end)
+      button(518,97,127,"My pins","Show saved targets within the level and class restrictions.",function()
+        d.zone,d.slot,d.filter="All dungeons","All slots","Pinned"
+      end)
+      d.summary=K.fontString(pane,"GameFontHighlight",14,-124)
+      d.summary:SetWidth(628); d.summary:SetJustifyH("LEFT"); d.summary:SetWordWrap(false)
+      d.list=buildSlots(pane,"KennyDwarfExplorersBibleDungeonScroll",144,12,function(e)
+        if C.InCombat() then return end
+        if e.itemID then
+          d.pins[e.itemID]=not d.pins[e.itemID] or nil
+          refresh()
+        else
+          d.zone=d.zone==e.text and "All dungeons" or e.text
+          reset()
+        end
+      end,tip,false,false)
+      hookScroll(d.list)
+    end,
+    refresh=refresh,
+    wheel=function(delta) if d.list then wheel(d.list,delta) end end,
+  })
+end

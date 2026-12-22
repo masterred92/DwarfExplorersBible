@@ -38,6 +38,8 @@ Upgrades.lua
 CommunityDrops.lua
 DropReference.lua
 Drops.lua
+DungeonData.lua
+Dungeons.lua
 DropShare.lua
 ShareData.lua
 RealmShare.lua

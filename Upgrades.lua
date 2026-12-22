@@ -423,3 +423,7 @@ function U.Command(arg)
   else Core.Print("/deb upgrades [on|off|0-10]") end
   return true
 end
+
+-- Shared client reads for the dungeon planner. Crafted upgrade policy stays independent.
+U.Equipment={info=info, restrictions=restrictions, eligibility=eligibility, stats=stats,
+  labels=labels, unique=unique, equipped=equipped}
