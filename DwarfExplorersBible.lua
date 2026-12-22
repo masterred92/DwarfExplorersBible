@@ -995,6 +995,9 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
   if not settings then return end
   local Nav = ns.Nav
   if lc == "" then if M.Toggle then M.Toggle() end
+  elseif lc == "tiesound" then ns.RollSounds.Command(arg:lower())
+  elseif lc == "recipesound" then ns.RecipeAlerts.Command(arg:lower())
+  elseif lc == "track" then ns.Tracker.Command(arg:lower())
   elseif lc == "alts" then
     local sub, rest = arg:match("^(%S*)%s*(.-)$")
     local sl = (sub or ""):lower()
@@ -1104,7 +1107,7 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
       "shared drop sources: " .. M.CountKeys(db.dropShares), "order " .. settings.sources,
       "characters " .. M.CountKeys(db.alts), "vendors " .. M.CountKeys(db.vendors.list), "shopping " .. M.CountKeys(db.shopping.items) })
   elseif lc == "help" then
-    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | upgrades | treasure | gather | share on|off | sources | prefer <id> | order a,b,c | tooltip | altclick | integration auto|standalone|status | nativeprofit | chef | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
+    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | upgrades | needs [on|off] | track [stop] | recipesound on|off | tiesound on|off | treasure | gather | share on|off | sources | prefer <id> | order a,b,c | tooltip | altclick | integration auto|standalone|status | nativeprofit | chef | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
     Core.Print("/deb alts roster | craft | mats | tooltip | filter <name>|me | remove <name>")
     Core.Print("source ids: pricelog, auctionator, tsm, auctioneer, scan, baseline (always last)")
   else

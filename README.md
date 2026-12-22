@@ -2,6 +2,23 @@
 
 # Dwarf Explorer's Bible (WoW: Forever) v2.0.0
 
+## Plan a craft across characters
+
+Open **Alt Needs** with `/deb needs`. Click the crafter button to choose an alt and profession. Choose the character who will wear the gear. The level button previews up to ten more levels for that character. Gold entries may still need training. A pattern's skill requirement is separate from the level needed to wear the item.
+
+For example, skin leather on your hunter while your rogue levels. At 150 Leatherworking the rogue can still use learned patterns. [Expert Leatherworking](https://www.wow-professions.com/forever/leatherworking-trainers) requires level 20 and 125 skill to raise the cap to 225. Click **Gear** to switch to **Skill-ups** for a list of learned recipes ranked by estimated buy-all cost per skill point. These are estimates for the recorded skill, subject to the profession cap.
+
+Click a plan, click **Track** in Upgrades, or right-click a Materials recipe to track one craft. A new choice replaces the old one. The draggable checklist follows your same-faction characters on that realm and updates out of combat. Scroll for long lists. Hover for stock, gathering or drop locations, and vendor or auction estimates. Click a reagent to inspect it or Shift-click with the Auction House open to search.
+
+- **Tracker off** hides the checklist while keeping the plan. Use `/deb track` to restore or `/deb track stop` to clear it.
+- Counts use recorded bags and banks. Open each character's professions and bank to refresh them. A plan never reserves, moves or buys items. Unknown binding counts only the crafter's stock. Missing prices stay unpriced.
+
+### Sound controls
+
+- `/deb recipesound off` mutes the first personal loot discovery of an unknown recipe for an eligible character. Multiple copies and corpses share a discovery. DEB checks the loot window, your loot receipt, recorded skills, known recipes and transfer restrictions.
+- `/deb tiesound off` mutes tied group loot. Only a tie for the highest winning Need or Greed roll plays a sound, once per drop. Manual rolls are excluded.
+- Replace `off` with `on` to enable either sound. Both use the SFX channel.
+
 ## Find a crafted upgrade
 
 Open **Upgrades** or type `/deb upgrades`. Log in on each character, open unfiltered profession windows and visit the bank to update your records. Use the character button to cycle through your same-realm, same-faction roster. Each character needs a gear snapshot from this version.

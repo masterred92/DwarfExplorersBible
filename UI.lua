@@ -1,9 +1,9 @@
 -- The Guide window (1.3.0 layout, from UI Bot's tabbed spec): a title bar
--- with the search box, six tabs (Materials | Shopping | Seeds | Alts | Treasure | Upgrades, Nav.lua), and one pane per tab. This file
+-- with the search box, seven tabs (Materials | Shopping | Seeds | Alts | Treasure | Upgrades | Alt Needs, Nav.lua), and one pane per tab. This file
 -- builds the window, the tab bar and the Materials pane: Back + breadcrumb, the picked material with its price and
 -- price-source badge, the fixed 38 px "Right Here / Nearest Spot" card, "Show only" filters (Make now) and the
 -- Best skill-up sort, one row per recipe, the crafting chain strip, and the mobs it drops from (Drops.lua).
--- The other five panes are in UITabs.lua (M.RegisterPane).
+-- The other six panes are in UITabs.lua (M.RegisterPane).
 -- LAYOUT.STRIP_MODE "hover" (default, Kenny Nov 20): one click opens a row; the strip follows the row you point at
 -- and stays on it after the mouse leaves. "click": the first click puts a row in the strip, a second click opens it.
 -- Combat: nothing here is a protected frame, and still no SetPoint / SetSize / SetWidth / SetHeight runs while
@@ -17,7 +17,7 @@ local LAYOUT = {
   width = 660, height = 702,             -- 1.2.0's 632 + 30 (tab bar) + 40 (callout card)
   bg = { 0.05, 0.04, 0.02, 1 },          -- opaque (Kenny's pick); the old window was 0.94 over a tooltip texture
   STRIP_MODE = "hover",                  -- "hover" or "click" (see the top of this file)
-  tabTop = 38, tabH = 26, tabW = 102, tabGap = 4, tabRule = 68,   -- 6 x 102 + 5 x 4 = 632 px
+  tabTop = 38, tabH = 26, tabW = 86, tabGap = 5, tabRule = 68,   -- 7 x 86 + 6 x 5 = 632 px
   navTop = 72, navRule = 98, headerTop = 102,
   cardTop = 154, cardH = 38,             -- Right Here / Nearest Spot card: fixed height, never resized
   filtersTop = 198, hintTop = 223,       -- the grey hint under the filters sits in its own 14 px slot
@@ -507,6 +507,7 @@ function M.ShopRow(e)
 end
 
 local KEYS = {
+  needs = "Click to track one craft  ·  Hover for reagents and recipe sources  ·  Tracker off keeps your plan.",
   upgrades = "Click for recipe  ·  Shift-click for Shopping  ·  Hover for full stats and material locations.",
   materials = "Colours:  |cffff8040orange|r skill too low   |cffffff00yellow|r / |cff40bf40green|r skill-up   |cff808080grey|r no skill-up",
   shopping = "Tick a line when you have it. Vendors and alts come first, so you spend less at the AH.",
@@ -579,6 +580,7 @@ local function rowTooltip(row)
   if not e then return end
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   GameTooltip:AddLine(M.Name(e.r.product))
+  GameTooltip:AddLine("Right-click to track materials for one craft.", 1, 0.82, 0)
   GameTooltip:AddLine(e.r.prof .. ((e.r.skill or 0) > 0 and (" (yellow " .. e.r.skill .. ", grey " .. (e.r.grey or "?") .. ")") or "") .. (e.r.origin == "scan" and "  (from your profession window)" or ""), 0.7, 0.7, 0.7)
   if M.IsHidden(e.r.product) then GameTooltip:AddLine("Not released yet: Blizzard keeps this item out of the game files until then.", 1, 0.6, 0.2, true) end
   local tools = M.Tools(e.r)
@@ -818,6 +820,7 @@ end
 
 -- Tabs ------------------------------------------------------------------------------------------
 local TAB_TIPS = {
+  needs = "Plan gear for another character or gather materials for profession skill-ups.",
   upgrades = "Compare crafted gear for this character or an alt, now and in upcoming levels.",
   materials = "What a material crafts into, what it's worth and where to get it.",
   shopping = "Your shopping list: vendor first, then your alts, then the Auction House.",
@@ -1035,7 +1038,12 @@ local function buildMaterials(mp)
     add:SetScript("OnClick", function() M.ShopRow(row.entry) end)
     tip(add, { "Add to Shopping", "Adds the mats you're missing for one craft to your Shopping list." })
     row.add = add
-    row:SetScript("OnClick", function(s) M.ClickRow(s.entry); rowTooltip(s) end)
+    row:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    row:SetScript("OnClick", function(s,mouse)
+      if mouse=="RightButton" and s.entry then
+        ns.Tracker.Pin(s.entry.r,M.CharKey(),M.CharKey())
+      else M.ClickRow(s.entry); rowTooltip(s) end
+    end)
     row:SetScript("OnEnter", function(r) M.HoverRow(r.entry); rowTooltip(r) end)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     win.rows[i] = row

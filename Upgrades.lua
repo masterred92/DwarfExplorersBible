@@ -162,23 +162,32 @@ local function materials(r,who,chars,cache)
       h.trade=transferable(info(g.id))
       cache[g.id]=h
     end
-    local have,where=0,{}
+    local have,where,bagCount=0,{},0
     for _,v in ipairs(h.holders) do
       local rec=chars[v.key]
       if rec and (who and who.key==v.key or h.trade) then
         have=have+v.bags+v.bank
         where[#where+1]=("%s %d bags / %d bank"):format(v.name,v.bags,v.bank)
-        if who and who.key==v.key and v.bags>=g.n then
-          where.localStock=true
+        if who and who.key==v.key then
+          bagCount=v.bags
         end
       end
     end
-    if not where.localStock then move=true end
+    if bagCount<g.n then move=true end
     local need=math.max(0,g.n-have)
     short=short+need
-    mats[#mats+1]={id=g.id,n=g.n,short=need,where=table.concat(where,", "),trade=h.trade}
+    mats[#mats+1]={id=g.id,n=g.n,bags=bagCount,short=need,where=table.concat(where,", "),trade=h.trade}
   end
   return mats,short,move
+end
+-- Reuse the advisor's binding and faction checks even after an item stops being an upgrade.
+function U.Requirements(r,key)
+  local chars={}
+  for _,ch in ipairs(ns.Alts.Characters()) do
+    if ch.isMe or ch.mailable then chars[ch.key]=ch.rec end
+  end
+  if key and not chars[key] then return end
+  return materials(r,key and {key=key},chars,{})
 end
 function U.Range() return math.min(10,math.max(0,tonumber(M.Settings().upgradeRange) or 5)) end
 function U.SetHidden(key,id,hidden)
@@ -188,7 +197,11 @@ function U.SetHidden(key,id,hidden)
   rec.hiddenUpgrades[id]=hidden or nil
 end
 
-function U.Rows(key,ahead,knownOnly,hiddenOnly)
+function U.Knows(rec,r)
+  return rec.learned and rec.learned[r.product] and
+    (#M.byProduct[r.product]==1 or (rec.upgradeSpells and rec.upgradeSpells[r.spell])) or false
+end
+function U.Rows(key,ahead,knownOnly,hiddenOnly,planner)
   local out,chars,target,cache={},{},nil,{}
   if C.InCombat() then return out,"Paused in combat" end
   for _,ch in ipairs(ns.Alts.Characters()) do
@@ -223,16 +236,24 @@ function U.Rows(key,ahead,knownOnly,hiddenOnly)
       local s,old=compare(x,gear,categories)
       if s then
         for _,r in ipairs(M.byProduct[id] or {}) do
-          local known=false
-          for _,who in ipairs(ns.Alts.WhoCanCraft(r)) do
-            local c=chars[who.key]
-            if c and who.knows and (who.key==target.key or transferable(x))
-              and (#M.byProduct[id]==1 or (c.upgradeSpells and c.upgradeSpells[r.spell])) then
-              add(r,x,level,s,old,who)
-              known=true
+          if planner then
+            local c=chars[planner.key]
+            if c and r.prof==planner.prof and (planner.key==target.key or transferable(x)) then
+              add(r,x,level,s,old,planner)
+              out[#out].learned=U.Knows(c,r)
             end
+          else
+            local known=false
+            for _,who in ipairs(ns.Alts.WhoCanCraft(r)) do
+              local c=chars[who.key]
+              if c and who.knows and (who.key==target.key or transferable(x))
+                and (#M.byProduct[id]==1 or (c.upgradeSpells and c.upgradeSpells[r.spell])) then
+                add(r,x,level,s,old,who)
+                known=true
+              end
+            end
+            if not known and not knownOnly and transferable(x) then add(r,x,level,s,old) end
           end
-          if not known and not knownOnly and transferable(x) then add(r,x,level,s,old) end
         end
       end
     end
