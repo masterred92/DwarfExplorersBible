@@ -1,6 +1,41 @@
 <p align="center"><img src="media/logo.png" alt="Dwarf Explorer's Bible logo" width="200"></p>
 
-# Dwarf Explorer's Bible (WoW: Forever) v2.0.0
+# Dwarf Explorer's Bible (WoW: Forever) v2.1.0
+
+Click the minimap icon to toggle the guide, Shift-click for budget levelling or right-click for settings. Drag to move it. Use **Settings** in the guide or **Options > AddOns > Dwarf Explorer's Bible** to adjust alerts, tooltips, sharing, upgrade range and budget. Changes save immediately.
+
+- `/deb options` opens settings.
+- `/deb minimap on|off|reset` controls the launcher.
+- `/deb resetui` restores the guide, tracker and minimap positions without clearing data.
+
+## Dungeon & Twink Planner
+
+Open **Dungeons** with `/deb dungeons` or use `/deb twink 29` for an exact target from 1 to 60. Click the character, dungeon or slot button to choose from a list. Right-click to go backwards. Each character and class preview remembers its build. **Auto** uses the character level, or the top of the current bracket in PvP. Select Auto again to clear a custom level.
+
+- **PvP** adds survival weight. **PvE** focuses on role performance. **Levelling** gives extra credit to upgrades with a known gap before the next meaningful replacement.
+- Click a dungeon heading to focus it. Click again to return. Click items to pin them for that character. **My pins** shows your list without disturbing the crafting tracker. **Owned** uses equipped items and recorded bag and bank counts. Log into alts and open their banks to refresh them.
+- **Upgrades** omits owned items and uncertain swaps. **Top slots** picks one unowned upgrade per slot across the catalogue. **All** also shows sidegrades, items with effects to inspect and changes that need a manual weapon comparison. Hover for source, stat changes, possible enchants and the next known candidate. **Retry** refreshes client item data.
+- Points are estimates from reported stats and readable weapon DPS. The weighting tables in Dungeons.lua are editable design assumptions. Class previews start without gear. A gear snapshot from a higher level may already outperform the target bracket, so use the class preview when planning a new character. The planner does not simulate rotations, procs, caps, random suffixes, simultaneous gear sets or travel time. Check training, quests, faction, difficulty and enchant eligibility in game. Some tooltip checks require English.
+- The planner compares items in the same slot, separating two-handed weapons. It looks for at least 10% more weighted points. A replacement already eligible gives zero levels. An unknown replacement gives no longevity bonus. A known gap with a complete item cache adds 5% of the gain per level, capped at 12 levels. Each dungeon scores only its best positive unowned gain per slot, including that bonus in Levelling. A missing item or source can change the estimate. Entry levels are lower bounds, not recommended group levels.
+
+### Balling on a Budget
+
+Type `/deb budget` for the current character or click **Balling on a Budget** for the selected character. This resets the target to your recorded level and uses levelling weights. Choose a different build if needed. Check bags and bank first, then see one dungeon with the most remaining upgrade slots. If nothing worthwhile turns up, keep levelling. Use **Clear filters** for the full list.
+
+The shortcut skips dungeon gains under 10%, gear with a known better option in fewer than four levels, and drops seen in fewer than five openings total or under 10% of the sample. The included quest is exempt from the sample rule. Rare drops do not cut short the estimated lifetime of an accessible item in this view. These filters are heuristics. They do not check the route, group availability or completion of quests.
+
+- `/deb budget 25` sets the saved cap to 25 silver per enchant (the default). `/deb budget 0` only suggests materials or scrolls already recorded on that character. Tips and the resale value of owned stock are excluded.
+- Hover to see the estimated cheapest supported option. Open your own Enchanting window to record learned direct enchants. Refresh bags and open the bank after upgrading DEB. On your current character, Shift-click a priced budget pick to add one enchant's requirements to Shopping. It never buys or enchants. Existing quantities are topped up, not duplicated.
+- Budget.lua pairs direct enchant spell IDs with possible scroll IDs. Check [Forever spells](https://www.wowhead.com/forever/spell=7863) and [items](https://www.wowhead.com/forever/item=273478) by ID. A scroll ID does not establish availability. The planner needs a recorded scroll or a dated AH quote no more than three days old. Missing, undated, baseline, legacy-market and stale AH prices never count as free. Material estimates also accept vendor prices. Confirm actual listings and enchant restrictions before spending.
+
+### Where dungeon gear comes from
+
+DungeonData.lua adapts [Forever Drop Tables contributors](https://github.com/valcheffnet/DropTables) snapshot 2026.12.22.14 under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See LICENSE-DROPS for full credits. The sample covers 23 dungeons and includes non-equipment IDs filtered by the client. The bundled extraction filters sparse observations, common cloth and holiday hats. An optional installed DropTablesData can supply further observations. Counts are per opened corpse, not guaranteed boss rates. DEB displays one representative source per item per dungeon and never adds overlapping samples.
+
+[Forever Twinking](https://forevertwinking.com/database/dungeons) informed dungeon entry estimates and NPC labels (look up /npcs/ followed by the creature ID). [Wowhead Forever](https://www.wowhead.com/forever/item=7001) provides the additional Blackfathom quest example and item references for the suggested enchant scroll IDs. This is a sampled dungeon list. World rewards, PvP vendors, crafts and most quests are outside its coverage.
+
+New, unambiguous party-instance equipment sightings are remembered privately by item ID, NPC and zone. Open Dungeons again to see them. Nothing is sent to other players. Unseen patch additions need new observations or an updated dataset. To rebuild, review tools/dungeon-bosses.txt, tools/dungeon-names.json and the upstream data licence, then run `python3 tools/dungeon_data.py /path/to/DropTables_Data/Data.lua > DungeonData.lua` and `sh tests/run.sh`.
+
 
 ## Plan a craft across characters
 

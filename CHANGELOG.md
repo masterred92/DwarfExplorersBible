@@ -1,4 +1,10 @@
-## Unreleased
+## 2.1.0
+
+- Open Dungeons with `/deb dungeons` or plan an exact level with `/deb twink 29`. Compare gear by character, build, dungeon and slot. Pin targets and check their next known replacements. Rankings use sampled loot and weighted stats.
+- Try Balling on a Budget with `/deb budget` for owned gear, one suggested run and affordable enchants. Set your limit in silver with `/deb budget 25`. Tips are extra.
+- Use the new minimap button to open the guide. Shift-click for Budget, right-click for settings or drag to move it.
+- Manage the minimap button, alerts, tooltips, sharing, upgrade preview and budget under Options > AddOns or `/deb options`. Restore window positions with `/deb resetui`.
+- Pick a character, dungeon or slot directly. DEB remembers builds and window positions.
 
 - Plan future gear in Alt Needs, review skill-ups and pin a cross-character material checklist with source hints and estimated remaining costs.
 - Added recipe discovery and top-tie Need and Greed sounds. Toggle them with `/deb recipesound off` and `/deb tiesound off`.

@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Dwarf Explorer's Bible
-## Notes: Pick a material and see everything it crafts into, with auction prices, profit and crafting chains.
+## Notes: Plan dungeon gear, levelling, crafts and shopping across characters. Type /deb for the guide.
 ## Author: Kenny
-## Version: 2.0.0
+## Version: 2.1.0
 ## SavedVariables: KennyDwarfExplorersBibleDB
 ## OptionalDeps: DropTables_Data, PriceLog, Auctionator, TradeSkillMaster, Auc-Advanced, LibDataBroker-1.1
 ## X-License: MIT
@@ -38,6 +38,9 @@ Upgrades.lua
 CommunityDrops.lua
 DropReference.lua
 Drops.lua
+DungeonData.lua
+Dungeons.lua
+Budget.lua
 DropShare.lua
 ShareData.lua
 RealmShare.lua
@@ -47,3 +50,4 @@ Tracker.lua
 RecipeAlerts.lua
 RollSounds.lua
 Broker.lua
+Options.lua

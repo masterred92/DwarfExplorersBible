@@ -113,6 +113,7 @@ local function build()
   p:RegisterForDrag("LeftButton")
   p:SetScript("OnDragStart",function(b) if not C.InCombat() then b:StartMoving() end end)
   p:SetScript("OnDragStop",function(b) b:StopMovingOrSizing() end)
+  if ns.Options then ns.Options.Anchor(p,"trackerPosition") end
   local bg=p:CreateTexture(nil,"BACKGROUND")
   bg:SetAllPoints(); bg:SetColorTexture(0.065,0.044,0.022,0.96)
   local edge=p:CreateTexture(nil,"ARTWORK")
@@ -236,3 +237,7 @@ local events=CreateFrame("Frame")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:SetScript("OnEvent",function() if goal() then ns.Core.SafeCall("craft tracker",T.Refresh) end end)
+
+function T.ResetPosition()
+  if panel then panel:ClearAllPoints(); panel:SetPoint("RIGHT",UIParent,"RIGHT",-28,40) end
+end

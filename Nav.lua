@@ -1,4 +1,4 @@
--- Nav.lua: the window's seven tabs (Materials | Shopping | Seeds | Alts | Treasure | Upgrades | Alt Needs) and their slash commands. The window code
+-- Nav.lua: the window's eight tabs (Materials | Shopping | Seeds | Alts | Treasure | Upgrades | Alt Needs) and their slash commands. The window code
 -- registers a handler with Nav.RegisterTabHandler(fn(tab)); Nav.ShowTab(tab) records the tab, opens the window and
 -- calls every handler. Until a handler is registered, the slash commands open the Materials window and print a
 -- one-line summary of the tab in chat.
@@ -8,9 +8,9 @@ local N = {}
 ns.Nav = N
 local RM = ns.RM
 
-N.TABS = { "materials", "shopping", "seeds", "alts", "treasure", "upgrades", "needs" }
-N.TITLES = { materials = "Materials", shopping = "Shopping", seeds = "Seeds", alts = "Alts", treasure = "Treasure", upgrades = "Upgrades", needs = "Alt Needs" }
-N.SLASH = { materials = "materials", shop = "shopping", shopping = "shopping", seeds = "seeds", alts = "alts", treasure = "treasure", upgrades = "upgrades", needs = "needs" }
+N.TABS = { "materials", "shopping", "seeds", "alts", "treasure", "upgrades", "needs", "dungeons" }
+N.TITLES = { materials = "Materials", shopping = "Shopping", seeds = "Seeds", alts = "Alts", treasure = "Treasure", upgrades = "Upgrades", needs = "Alt Needs", dungeons = "Dungeons" }
+N.SLASH = { materials = "materials", shop = "shopping", shopping = "shopping", seeds = "seeds", alts = "alts", treasure = "treasure", upgrades = "upgrades", needs = "needs", dungeons = "dungeons", twink = "dungeons", budget = "dungeons" }
 
 local current = "materials"
 local handlers = {}
@@ -78,6 +78,21 @@ function N.Slash(word, arg)
       Core.Print("unknown item '" .. arg .. "'. /deb shop <item> [count] | clear | cleardone")
     end
     return true
+  end
+  if word=="budget" and ns.Budget then
+    if arg~="" then
+      if not arg:match("^%d+$") or tonumber(arg)>100000 then
+        Core.Print("/deb budget [0-100000 silver]"); return true
+      end
+      RM.Settings().budgetSilver=tonumber(arg)
+    end
+    ns.Budget.open=true
+  elseif tab=="dungeons" and ns.Dungeons then
+    local n=tonumber(arg)
+    if arg~="" and (not n or n<1 or n>60 or n~=math.floor(n)) then
+      Core.Print("/deb dungeons [1-60]"); return true
+    end
+    ns.Dungeons.request=n
   end
   N.ShowTab(tab, arg)
   if not N.HasHandlers() then
