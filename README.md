@@ -141,3 +141,7 @@ MIT. Written from scratch; no code copied from other addons. Free, no paid featu
 
 - [Price Log](https://github.com/masterred92/PriceLog)
 - [Mat Tooltip](https://github.com/masterred92/MatTooltip)
+
+## Addon developers
+
+Integrate with DEB through the [public addon API](docs/API.md), including optional Alt-click ownership registration.

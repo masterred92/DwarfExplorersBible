@@ -592,6 +592,64 @@ function M.CountKeys(t) local n = 0; for _ in pairs(t or {}) do n = n + 1 end; r
 function M.Settings() return settings end
 function M.DB() return db end
 
+-- Public, versioned addon interface. Returned recipe data is detached from internal indexes.
+local API = { version = 1 }
+local integrations = {}
+local function publicID(value)
+  if type(value) == "string" then value = tonumber(value) or tonumber(value:match("item:(%d+)")) end
+  if type(value) == "number" and value > 0 and value < 2147483648 and value == math.floor(value) then return value end
+end
+local function copy(value)
+  if type(value) ~= "table" then return value end
+  local result = {}
+  for k, v in pairs(value) do result[k] = copy(v) end
+  return result
+end
+function API.IsReady() return settings ~= nil and type(M.Open) == "function" end
+function API.HasItem(value)
+  local id = publicID(value)
+  return API.IsReady() and id ~= nil and not not (M.byReagent[id] or M.byProduct[id] or M.byCamp[id])
+end
+function API.OpenItem(value)
+  if not API.HasItem(value) then return false, "unavailable" end
+  if C.InCombat() then return false, "combat" end
+  M.Open(publicID(value))
+  return true
+end
+function API.GetItemSummary(value)
+  if not API.HasItem(value) then return nil end
+  local id = publicID(value)
+  return { itemID = id, name = M.Name(id), usedIn = #(M.byReagent[id] or {}), producedBy = #(M.byProduct[id] or {}) }
+end
+function API.GetRecipesUsing(value)
+  if not API.HasItem(value) then return {} end
+  return copy(M.byReagent[publicID(value)] or {})
+end
+function API.GetRecipesProducing(value)
+  if not API.HasItem(value) then return {} end
+  return copy(M.byProduct[publicID(value)] or {})
+end
+function API.RegisterIntegration(name, options)
+  if type(name) ~= "string" or #name == 0 or #name > 100 then return false end
+  integrations[name] = type(options) == "table" and options.handlesAltClick == true
+  return true
+end
+function API.UnregisterIntegration(name)
+  if type(name) ~= "string" then return false end
+  integrations[name] = nil
+  return true
+end
+function API.GetIntegrations() return copy(integrations) end
+local function standaloneClick()
+  if not settings or not settings.altClick then return false end
+  if settings.integrationMode ~= "standalone" then
+    for _, handles in pairs(integrations) do if handles then return false end end
+  end
+  return true
+end
+_G.DEB_API = API
+
+
 -- Tooltip lines ----------------------------------------------------------------------------
 -- Compact by default: line 1 what the item is for (and its best use), line 2 what you hold and what it's worth, then
 -- at most one vendor line and one "here" line (bright green when it's in your zone), and a quiet Shift hint. Hold
@@ -756,7 +814,7 @@ local function addLines(tooltip, itemID, expanded)
     local t = ns.Where.TooltipText(itemID)
     if t and t:find("^Nearest: ") then tooltip:AddLine(t, 0.85, 0.85, 0.85, true) end
   end
-  if (uses or camp) and settings.altClick then tooltip:AddLine("  Alt-click: what can I make?", 0.5, 0.5, 0.5) end
+  if (uses or camp) and standaloneClick() then tooltip:AddLine("  Alt-click: what can I make?", 0.5, 0.5, 0.5) end
 end
 -- Then, for any item: where a recipe item is learned from (Learn.lua), where a fish was caught (Fishing.lua), and where
 -- it was found in a container or what a container opens into (Treasure.lua).
@@ -894,7 +952,7 @@ f:SetScript("OnEvent", function(_, event, arg1)
     end
     if hooksecurefunc and HandleModifiedItemClick then
       hooksecurefunc("HandleModifiedItemClick", function(link)
-        if settings.altClick and not C.InCombat() and IsAltKeyDown and IsAltKeyDown() and type(link) == "string" then
+        if standaloneClick() and not C.InCombat() and IsAltKeyDown and IsAltKeyDown() and type(link) == "string" then
           local id = tonumber(link:match("item:(%d+)"))
           if id and (M.byReagent[id] or M.byProduct[id] or M.byCamp[id]) and M.Open then M.Open(id) end
         end
@@ -1025,6 +1083,10 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
     if ns.Cache then ns.Cache.Bump() end
     if M.Refresh then M.Refresh() end
   elseif lc == "tooltip" then settings.tooltip = not settings.tooltip; Core.Print("tooltip line " .. (settings.tooltip and "on" or "off"))
+  elseif lc == "integration auto" or lc == "integration standalone" then
+    settings.integrationMode = lc:match("integration (%w+)"); Core.Print("integration " .. settings.integrationMode)
+  elseif lc == "integration status" then
+    Core.Print("integration " .. (settings.integrationMode or "auto") .. "; DEB shortcut " .. (standaloneClick() and "on" or "off"))
   elseif lc == "altclick" then settings.altClick = not settings.altClick; Core.Print("alt-click " .. (settings.altClick and "on" or "off"))
   elseif lc == "export" then
     if ns.DropShare then ns.DropShare.OpenExport() end
@@ -1035,7 +1097,7 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
       "shared drop sources: " .. M.CountKeys(db.dropShares), "order " .. settings.sources,
       "characters " .. M.CountKeys(db.alts), "vendors " .. M.CountKeys(db.vendors.list), "shopping " .. M.CountKeys(db.shopping.items) })
   elseif lc == "help" then
-    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | treasure | gather | share on|off | sources | prefer <id> | order a,b,c | tooltip | altclick | nativeprofit | chef | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
+    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | treasure | gather | share on|off | sources | prefer <id> | order a,b,c | tooltip | altclick | integration auto|standalone|status | nativeprofit | chef | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
     Core.Print("/deb alts roster | craft | mats | tooltip | filter <name>|me | remove <name>")
     Core.Print("source ids: pricelog, auctionator, tsm, auctioneer, scan, baseline (always last)")
   else
