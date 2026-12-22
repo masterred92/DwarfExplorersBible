@@ -130,6 +130,8 @@ function S.Row(itemID, zone)
   else
     row.estCost, row.incomplete = 0, false
   end
+  local made = RM.byProduct[itemID]
+  if made and made[1] and RM.CraftVsBuy then row.spread = RM.CraftVsBuy(made[1]) end
   return row
 end
 

@@ -593,6 +593,8 @@ local function rowTooltip(row)
     GameTooltip:AddLine("Owned materials still have value.", MIST[1], MIST[2], MIST[3], true)
   end
   if lines.ageSeconds then GameTooltip:AddLine("Oldest dated price: " .. M.Ago(lines.ageSeconds) .. " old", MIST[1], MIST[2], MIST[3]) end
+  local spread = M.CanAdvise(e.r) and M.SpreadText(M.CraftVsBuy(e.r))
+  if spread then GameTooltip:AddLine(spread, 0.6, 0.8, 0.8, true) end
   local unknownAge, baseline = false, false
   local function assess(price)
     if price.kind == "ah" and price.price then
@@ -1191,6 +1193,7 @@ local function build()
   -- Bags, prices, vendors or the shopping list changed (ns.Cache version): redraw the open tab, at most once a second.
   local since, seen = 0, ns.Cache and ns.Cache.Version() or 0
   win:SetScript("OnUpdate", function(_, elapsed)
+    if C.InCombat() then return end
     since = since + (elapsed or 0)
     if since < 1 then return end
     since = 0

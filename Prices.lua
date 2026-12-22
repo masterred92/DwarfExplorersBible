@@ -108,6 +108,25 @@ function P.Installed()
   return out
 end
 
+-- Optional AH price from PriceLog or MatTooltip. Missing addons, bad returns and errors are a no-op.
+function P.BridgePrice(itemID)
+  itemID = C.SafeNumber(itemID)
+  if not itemID then return nil end
+  local pl = _G.KennyPriceLog
+  if type(pl) == "table" and type(pl.GetLatest) == "function" then
+    local ok, rec = pcall(pl.GetLatest, itemID)
+    local p = ok and type(rec) == "table" and pos(rec.p)
+    if p then return p, "PriceLog", "pricelog" end
+  end
+  local mt = _G.KennyMatTooltip
+  if type(mt) == "table" and type(mt.GetPriceRecord) == "function" then
+    local ok, rec = pcall(mt.GetPriceRecord, itemID)
+    local p = ok and type(rec) == "table" and pos(rec.p)
+    if p then return p, "MatTooltip", "mattooltip" end
+  end
+  return nil
+end
+
 -- The one price resolver every module uses ------------------------------------------------------
 -- side "sell" (what an item fetches): live AH -> your source order (PriceLog first by default, baseline last).
 -- side "buy" (what a reagent costs you): the same AH price, but a vendor that sells it

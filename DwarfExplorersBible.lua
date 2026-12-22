@@ -12,7 +12,7 @@ local SCHEMA = 4
 -- bestSkillUp sorts orange > yellow > green, cheapest per skill point.
 local DEFAULTS = { sources = table.concat(P.DEFAULT_ORDER, ","), tooltip = true, altClick = true, realmShare = true, ahCut = 0.05, chainDepth = 3,
   filterKnown = false, filterMine = true, filterPriced = false, filterMakeNow = false, makeNowAlts = false, bestSkillUp = false, nativeProfit = false,
-  altTooltip = true }
+  altTooltip = true, masterChef = 0 }
 local db, settings, char, charKey
 M.byReagent, M.byProduct, M.recipes, M.byCamp = {}, {}, {}, {}
 
@@ -141,11 +141,45 @@ end
 
 local function older(a, b) if a == nil then return b end if b == nil then return a end return math.max(a, b) end
 
--- Crafts per item made: average of min/max, less the AH cut (what one craft brings you).
+-- Master Chef ranks 1-5: cooking recipes have a 10% to 50% chance of one extra result.
+M.CHEF_CHANCE = { [0] = 0, [1] = 0.10, [2] = 0.20, [3] = 0.30, [4] = 0.40, [5] = 0.50 }
+
+function M.ChefRank()
+  local n = math.floor(tonumber(settings and settings.masterChef) or 0)
+  if n < 0 then return 0 end
+  if n > 5 then return 5 end
+  return n
+end
+
+function M.ProcBonus(r)
+  if not r or r.prof ~= "Cooking" then return 0 end
+  return M.CHEF_CHANCE[M.ChefRank()] or 0
+end
+
+-- Expected items from one craft: average of min/max, times 1 + Master Chef chance on Cooking.
+function M.ExpectedYield(r)
+  local lo, hi = C.SafeNumber(r and r.min) or 1, C.SafeNumber(r and r.max)
+  if lo <= 0 then lo = 1 end
+  if not hi or hi < lo then hi = lo end
+  return ((lo + hi) / 2) * (1 + M.ProcBonus(r))
+end
+
+-- Buy price: DEB's resolver first, then the optional PriceLog / MatTooltip bridge.
+function M.BuyPrice(id)
+  local r = M.Resolve(id, "buy")
+  if r.price then return r.price, r.label, r.source end
+  return P.BridgePrice(id)
+end
+
+-- Crafts per item made: expected yield, less the AH cut (what one craft brings you).
 function M.CraftValue(r)
   local pr = M.Resolve(r.product, "sell")
-  if not pr.price then return nil, nil end
-  return math.floor(pr.price * (r.min + r.max) / 2 * (1 - (settings and settings.ahCut or 0.05))), pr.ageSeconds
+  if not pr.price then
+    local p = P.BridgePrice(r.product)
+    if not p then return nil, nil end
+    pr = { price = p }
+  end
+  return math.floor(pr.price * M.ExpectedYield(r) * (1 - (settings and settings.ahCut or 0.05))), pr.ageSeconds
 end
 
 -- { cost, value, profit, missing, incomplete, unpriced = { itemIDs }, ageSeconds }. cost = sum(reagent unit price x count);
@@ -156,7 +190,8 @@ function M.Profit(r)
   local cost, missing, unpriced, age = 0, false, {}, nil
   for _, g in ipairs(r.reagents) do
     local rp = M.Resolve(g.id, "buy")
-    if rp.price then cost = cost + rp.price * g.n; age = older(age, rp.ageSeconds)
+    local price = rp.price or P.BridgePrice(g.id)
+    if price then cost = cost + price * g.n; age = older(age, rp.ageSeconds)
     else missing = true; unpriced[#unpriced + 1] = g.id end
   end
   local value, vAge = M.CraftValue(r)
@@ -173,12 +208,38 @@ function M.BreakEven(r)
   if type(cut) ~= "number" or cut < 0 or cut >= 1 or not r.min or not r.max or r.min <= 0 or r.max < r.min then return nil end
   local cost = 0
   for _, g in ipairs(r.reagents) do
-    local rp = M.Resolve(g.id, "buy")
-    if not rp.price then return nil end
-    cost = cost + rp.price * g.n
+    local price = M.BuyPrice(g.id)
+    if not price then return nil end
+    cost = cost + price * g.n
   end
   local function unit(yield) return math.ceil(cost / (yield * (1 - cut))) end
-  return { cost = cost, expected = unit((r.min + r.max) / 2), conservative = unit(r.min), optimistic = unit(r.max) }
+  local proc = 1 + M.ProcBonus(r)
+  return { cost = cost, expected = unit(M.ExpectedYield(r)), conservative = unit(r.min), optimistic = unit(r.max * proc) }
+end
+
+-- Craft cost vs buying the result. unit = reagent cost / expected yield. spread > 0 means crafting is cheaper.
+-- Missing prices stay missing; never treated as 0.
+function M.CraftVsBuy(r)
+  if type(r) ~= "table" or type(r.reagents) ~= "table" then return nil end
+  local cost, missing = 0, false
+  for _, g in ipairs(r.reagents) do
+    local price = M.BuyPrice(g.id)
+    if price then cost = cost + price * g.n else missing = true end
+  end
+  local yield = M.ExpectedYield(r)
+  if missing or yield <= 0 then return { cost = cost, yield = yield, proc = M.ProcBonus(r), incomplete = true } end
+  local unit = math.ceil(cost / yield)
+  local buy, label = M.BuyPrice(r.product)
+  if not buy then return { cost = cost, unit = unit, yield = yield, proc = M.ProcBonus(r), incomplete = true } end
+  return { cost = cost, unit = unit, buy = buy, buyLabel = label, spread = buy - unit, yield = yield,
+    proc = M.ProcBonus(r), incomplete = false }
+end
+
+function M.SpreadText(s)
+  if not s or s.incomplete or not s.unit or not s.buy then return nil end
+  local gap = s.spread >= 0 and ("craft saves " .. C.Money(s.spread)) or ("buy saves " .. C.Money(-s.spread))
+  local extra = (s.proc or 0) > 0 and (" · yield x" .. string.format("%.1f", 1 + s.proc)) or ""
+  return ("Craft %s vs buy %s (%s)%s"):format(C.Money(s.unit), C.Money(s.buy), gap, extra)
 end
 
 -- Explicitly entered acquisition totals, per realm/faction. This is an average of recorded purchases,
@@ -481,7 +542,22 @@ function M.HasProfessions()
 end
 function M.MyProfession(r)
   local c = M.FilterChar()
-  return c ~= nil and c.skills ~= nil and c.skills[r.prof] ~= nil
+  if not (c ~= nil and c.skills ~= nil and c.skills[r.prof] ~= nil) then return false end
+  local A = ns.Alts
+  if A and A.CanUseProf and not A.CanUseProf(c, r.prof) then return false end
+  return true
+end
+
+-- Advice for this character (or the alt whose professions you are viewing): right class, and skill high enough
+-- when that skill is known. Unknown skill does not invent a rank.
+function M.CanAdvise(r)
+  if type(r) ~= "table" then return false end
+  local rec = M.FilterChar()
+  local A = ns.Alts
+  if rec and A and A.CanUseProf and not A.CanUseProf(rec, r.prof) then return false end
+  local skill = M.ViewSkill(r.prof)
+  if skill and r.skill and r.skill > 0 and skill < r.skill then return false end
+  return true
 end
 function M.ViewSkill(prof)
   local c = M.FilterChar()
@@ -533,7 +609,12 @@ end
 -- The most profitable use, cached (it prices every recipe that uses the item).
 function M.BestUse(itemID)
   local K = ns.Cache
-  local function build() return M.UsesOf(itemID)[1] or false end
+  local function build()
+    for _, e in ipairs(M.UsesOf(itemID)) do
+      if M.CanAdvise(e.r) then return e end
+    end
+    return false
+  end
   local best = K and K.Get("bestuse." .. tostring(itemID), build) or build()
   return best or nil
 end
@@ -626,15 +707,18 @@ local function addLines(tooltip, itemID, expanded)
     end
   end
   if uses and #uses > 0 then
-    local list = M.UsesOf(itemID)
-    tooltip:AddLine("Best uses:", 1, 0.82, 0)
-    for i = 1, math.min(5, #list) do
-      local e = list[i]
-      local p = e.pr.profit
-      tooltip:AddDoubleLine("  " .. M.Name(e.r.product), p and ((p >= 0 and "+" or "-") .. C.Money(math.abs(p))) or "no price",
-        1, 1, 1, p and (p >= 0 and 0.2 or 1) or 0.6, p and (p >= 0 and 1 or 0.4) or 0.6, p and (p >= 0 and 0.2 or 0.4) or 0.6)
+    local list, advised = M.UsesOf(itemID), {}
+    for _, e in ipairs(list) do if M.CanAdvise(e.r) then advised[#advised + 1] = e end end
+    if #advised > 0 then
+      tooltip:AddLine("Best uses:", 1, 0.82, 0)
+      for i = 1, math.min(5, #advised) do
+        local e = advised[i]
+        local p = e.pr.profit
+        tooltip:AddDoubleLine("  " .. M.Name(e.r.product), p and ((p >= 0 and "+" or "-") .. C.Money(math.abs(p))) or "no price",
+          1, 1, 1, p and (p >= 0 and 0.2 or 1) or 0.6, p and (p >= 0 and 1 or 0.4) or 0.6, p and (p >= 0 and 0.2 or 0.4) or 0.6)
+      end
+      if #advised > 5 then tooltip:AddLine(("  +%d more"):format(#advised - 5), 0.6, 0.6, 0.6) end
     end
-    if #list > 5 then tooltip:AddLine(("  +%d more"):format(#list - 5), 0.6, 0.6, 0.6) end
   end
   if made and made[1] then
     local r = made[1]
@@ -649,6 +733,10 @@ local function addLines(tooltip, itemID, expanded)
     end
     local recordedCost = M.RecordedCraftCost(r)
     if recordedCost then tooltip:AddLine("  Recorded acquisition average / craft: " .. C.Money(recordedCost) .. " (not remaining stock basis)", 0.6, 0.8, 0.8, true) end
+    if M.CanAdvise(r) then
+      local spread = M.SpreadText(M.CraftVsBuy(r))
+      if spread then tooltip:AddLine("  " .. spread, 0.6, 0.8, 0.8, true) end
+    end
     local A = ns.Alts
     local n = 0
     for _, row in ipairs(A and A.WhoCanCraft(r) or {}) do
@@ -806,7 +894,7 @@ f:SetScript("OnEvent", function(_, event, arg1)
     end
     if hooksecurefunc and HandleModifiedItemClick then
       hooksecurefunc("HandleModifiedItemClick", function(link)
-        if settings.altClick and IsAltKeyDown and IsAltKeyDown() and type(link) == "string" then
+        if settings.altClick and not C.InCombat() and IsAltKeyDown and IsAltKeyDown() and type(link) == "string" then
           local id = tonumber(link:match("item:(%d+)"))
           if id and (M.byReagent[id] or M.byProduct[id] or M.byCamp[id]) and M.Open then M.Open(id) end
         end
@@ -926,6 +1014,16 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
       end)
     end
   elseif lc == "nativeprofit" then settings.nativeProfit = not settings.nativeProfit; Core.SafeCall("native profit", M.RefreshNativeProfit); Core.Print("native profession estimate " .. (settings.nativeProfit and "on" or "off"))
+  elseif lc == "chef" then
+    local a = arg:lower()
+    if a == "" then
+      Core.Print(("Master Chef rank %d (cooking extra-result chance %d%%). /deb chef off | on | 0-5"):format(M.ChefRank(), math.floor(M.CHEF_CHANCE[M.ChefRank()] * 100 + 0.5)))
+    elseif a == "off" or a == "0" then settings.masterChef = 0; Core.Print("Master Chef off: cooking yield is the recipe average")
+    elseif a == "on" or a == "5" then settings.masterChef = 5; Core.Print("Master Chef rank 5: cooking expected yield x1.5")
+    elseif a:match("^[1-4]$") then settings.masterChef = tonumber(a); Core.Print(("Master Chef rank %s: cooking extra-result chance %d%%"):format(a, tonumber(a) * 10))
+    else Core.Print("usage: /deb chef off | on | 0-5") end
+    if ns.Cache then ns.Cache.Bump() end
+    if M.Refresh then M.Refresh() end
   elseif lc == "tooltip" then settings.tooltip = not settings.tooltip; Core.Print("tooltip line " .. (settings.tooltip and "on" or "off"))
   elseif lc == "altclick" then settings.altClick = not settings.altClick; Core.Print("alt-click " .. (settings.altClick and "on" or "off"))
   elseif lc == "export" then
@@ -937,7 +1035,7 @@ SlashCmdList.KENNYDWARFEXPLORERSBIBLE = function(msg)
       "shared drop sources: " .. M.CountKeys(db.dropShares), "order " .. settings.sources,
       "characters " .. M.CountKeys(db.alts), "vendors " .. M.CountKeys(db.vendors.list), "shopping " .. M.CountKeys(db.shopping.items) })
   elseif lc == "help" then
-    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | treasure | gather | share on|off | sources | prefer <id> | order a,b,c | tooltip | altclick | nativeprofit | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
+    Core.Print("/deb [item, link or name] | materials | shop | seeds | alts | treasure | gather | share on|off | sources | prefer <id> | order a,b,c | tooltip | altclick | nativeprofit | chef | profits | acquire <id> <qty> <copper> | cost <id> | clearcost <id> confirm | export | import | report")
     Core.Print("/deb alts roster | craft | mats | tooltip | filter <name>|me | remove <name>")
     Core.Print("source ids: pricelog, auctionator, tsm, auctioneer, scan, baseline (always last)")
   else

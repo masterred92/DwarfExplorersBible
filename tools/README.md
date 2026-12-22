@@ -1,6 +1,6 @@
 # tools
 
-- `fetch_hotfixes.py <build> <Table> <out.json> [ids]` - wago.tools' public hotfix list for one table (product wowf).
+- `fetch_hotfixes.py <build> <Table> <out.json> [ids]` - public Forever hotfix list for one table (product wowf).
 - `gen_data.py <csv dir> --build <full build> [--hotfixes <dir>] [--hotfix-build <n>] [--vendor data.json]` - writes Data.lua.
 - `gen_zones.py <maps csv dir> <SpellName.csv> <build> [--out Zones.lua]` - writes Zones.lua (zone names, continents and
   centres from UiMap / UiMapAssignment; gathering spell ids from Data.lua's lootCasts and SpellName).
