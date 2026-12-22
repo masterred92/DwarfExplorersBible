@@ -67,13 +67,13 @@ local function width(s)
   return w
 end
 M.check(width("Right-click an item to hide or restore") <= 244, "advisor hint fits")
-M.check(width("Missing 1 material. 1x Silk Cloth") <= 288 and width("Lv 25 · +12 ilvl · +12 Int, -4 Sta") <= 288, "advisor details fit")
+M.check(width("Missing 1 material. 1x Silk Cloth") <= 230 and width("Lv 25 · +12 ilvl · +12 Int, -4 Sta") <= 230, "advisor details fit")
 local function txt(fs) return rawget(fs, "text_") or "" end
 
 -- 1. Window size, tab bar ----------------------------------------------------------------------------------------
 local L = RM.LAYOUT
 M.check(L.width == 660 and L.height == 702, "window 660 x 702")
-M.check(6 * L.tabW + 5 * L.tabGap == L.width - 28 and #N.TABS == 6, "6 tabs x 102 + 5 gaps x 4 = 632 px usable width")
+M.check(7 * L.tabW + 6 * L.tabGap == L.width - 28 and  #N.TABS == 7, "7 tabs x 86 + 6 gaps x 5 = 632 px usable width")
 RM.Open()
 local Wn = RM.Frame()
 M.check(N.CurrentTab() == "materials" and RM.ShownPane() == "materials", "opens on Materials")
@@ -82,13 +82,13 @@ for i, tab in ipairs(N.TABS) do
   local b = Wn.tabs[tab]
   names[#names + 1] = txt(b.label)
   local p = b.points[1]
-  M.check(b.w == 102 and b.h == 26 and p[1] == "TOPLEFT" and p[2] == 14 + (i - 1) * 106 and p[3] == -38, "tab " .. tab .. ": 102 x 26 at x " .. (14 + (i - 1) * 106) .. ", y -38")
-  M.check(width(txt(b.label)) + 16 <= 102, "tab label fits: " .. txt(b.label))
+  M.check(b.w == 86 and b.h == 26 and p[1] == "TOPLEFT" and p[2] == 14 + (i - 1) * 91 and p[3] == -38, "tab " .. tab .. ": 86 x 26 at x " .. (14 + (i - 1) * 91) .. ", y -38")
+  M.check(width(txt(b.label)) + 16 <= 86, "tab label fits: " .. txt(b.label))
 end
-M.check(table.concat(names, " | ") == "Materials | Shopping | Seeds | Alts | Treasure | Upgrades", "tab order: Materials | Shopping | Seeds | Alts | Treasure | Upgrades")
+M.check(table.concat(names, " | ") == "Materials | Shopping | Seeds | Alts | Treasure | Upgrades | Alt Needs", "tab order: Materials | Shopping | Seeds | Alts | Treasure | Upgrades | Alt Needs")
 M.check(Wn.tabs.materials.active and Wn.tabs.materials.bar.shown and not Wn.tabs.shopping.active and not Wn.tabs.shopping.bar.shown, "active tab: gold top bar; idle tabs: none")
 -- Clicking a tab: one pane shown, the others hidden, and the footer key follows.
-for _, tab in ipairs({ "shopping", "seeds", "alts", "treasure", "upgrades", "materials" }) do
+for _, tab in ipairs({ "shopping", "seeds", "alts", "treasure", "upgrades", "needs", "materials" }) do
   Wn.tabs[tab].scripts.OnClick(Wn.tabs[tab])
   local only = true
   for t, p in pairs(Wn.panes) do if (t == tab) ~= (p.shown == true) then only = false end end

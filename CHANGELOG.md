@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Plan future gear in Alt Needs, review skill-ups and pin a cross-character material checklist with source hints and estimated remaining costs.
+- Added recipe discovery and top-tie Need and Greed sounds. Toggle them with `/deb recipesound off` and `/deb tiesound off`.
+
 - Filter crafted upgrades by equipment slot and see stat changes next to item level.
 - See missing material counts and names. Green means materials are in the crafter’s bags, blue means a transfer or bank visit is needed, and red marks shortages.
 - Right-click a recommendation to hide it and its alerts for that character. Right-click it in Hidden to restore it.

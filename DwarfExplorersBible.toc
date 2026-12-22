@@ -43,4 +43,7 @@ ShareData.lua
 RealmShare.lua
 UI.lua
 UITabs.lua
+Tracker.lua
+RecipeAlerts.lua
+RollSounds.lua
 Broker.lua

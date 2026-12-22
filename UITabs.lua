@@ -619,6 +619,7 @@ local function fit(fs,base,detail)
   return true
 end
 local function decorateGear(s,e)
+  s.track:SetText(ns.Tracker.Matches(e.r,e.who,gear.key) and "Stop" or "Track")
   local diff=U.Diff(e,true)
   if diff~="" and not fit(s.right1,e.right1," · "..diff) then
     local first=diff:match("^[^,]+")
@@ -773,8 +774,21 @@ M.RegisterPane("upgrades",{
     gear.list=buildSlots(pane,"KennyDwarfExplorersBibleGearScroll",L.listTop+26,L.listRows-1,gearClick,gearTip,false,false)
     gear.list.decorate=decorateGear
     for _,s in ipairs(gear.list.slots) do
-      s.name:SetWidth(ROW_W-60-288); s.right1:SetWidth(288)
-      s.line2:SetWidth(ROW_W-60-288); s.right2:SetWidth(288)
+      s.name:SetWidth(ROW_W-60-288)
+      s.line2:SetWidth(ROW_W-60-288)
+      for i,field in ipairs({s.right1,s.right2}) do
+        field:ClearAllPoints(); field:SetPoint("TOPRIGHT",-66,i==1 and -5 or -22)
+        field:SetWidth(230)
+      end
+      s.track=CreateFrame("Button",nil,s,"UIPanelButtonTemplate")
+      s.track:SetSize(56,22); s.track:SetPoint("RIGHT",-4,0)
+      K.tip(s.track,{"Track materials","Pin this craft across your faction on this realm. Replaces your current target. Stop clears it."})
+      s.track:SetScript("OnClick",function()
+        local e=s.entry
+        if not e then return end
+        if ns.Tracker.Matches(e.r,e.who,gear.key) then ns.Tracker.Command("stop")
+        else ns.Tracker.Pin(e.r,e.who,gear.key) end
+      end)
       s:RegisterForClicks("LeftButtonUp","RightButtonUp")
       s:SetScript("OnClick",function(b,mouse)
         if not b.entry or C.InCombat() then return end
@@ -789,4 +803,187 @@ M.RegisterPane("upgrades",{
   end,
   refresh=refreshGear,
   wheel=function(d) if gear.list then wheel(gear.list,d) end end,
+})
+
+-- Alt Needs is a planning view. An unlearned pattern must never trigger a craft alert.
+local needs={mode="gear",ahead=0}
+local function makers()
+  local list,crafts={},{}
+  for _,r in ipairs(M.recipes) do crafts[r.prof]=true end
+  for _,ch in ipairs(ns.Alts.Characters()) do
+    if ch.isMe or ch.mailable then
+      for prof,skill in pairs(ch.skills) do
+        if crafts[prof] and type(skill)=="number" and ns.Alts.CanUseProf(ch.rec,prof) then
+          list[#list+1]={name=ch.name,key=ch.key,prof=prof,skill=skill,rec=ch.rec,isMe=ch.isMe}
+        end
+      end
+    end
+  end
+  table.sort(list,function(a,b)
+    if a.isMe~=b.isMe then return b.isMe end
+    if a.name~=b.name then return a.name<b.name end
+    return a.prof<b.prof
+  end)
+  return list
+end
+
+local function pattern(r)
+  local best
+  for _,id in ipairs(ns.Learn.ItemsFor(r.spell)) do
+    local _,req=ns.Learn.Teaches(id)
+    if req and req>0 and (not best or req<best) then best=req end
+  end
+  return best and ("Pattern · skill "..best) or "Check training"
+end
+
+local function skillRows(maker)
+  local out={}
+  for _,r in ipairs(M.recipes) do
+    if r.prof==maker.prof and #r.reagents>0 and U.Knows(maker.rec,r) and not M.IsHidden(r.product) then
+      local chance=ns.Planner.SkillChance(r,maker.skill)
+      if chance and chance>0 then
+        local cost=0
+        for _,g in ipairs(r.reagents) do
+          local price=M.BuyPrice(g.id)
+          if not price then cost=nil; break end
+          cost=cost+price*g.n
+        end
+        local per=cost and math.floor(cost/chance+0.5)
+        out[#out+1]={kind="item",r=r,itemID=r.product,name=M.Name(r.product),per=per,chance=chance,
+          line2=("~%d%% skill-up · Yellow %d · Grey %d"):format(math.floor(chance*100+0.5),r.skill,r.grey),
+          right1=per and ("~"..C.Money(per).."/point") or "Price incomplete",right2="Known recipe"}
+      end
+    end
+  end
+  table.sort(out,function(a,b)
+    if (a.per or math.huge)~=(b.per or math.huge) then return (a.per or math.huge)<(b.per or math.huge) end
+    if a.chance~=b.chance then return a.chance>b.chance end
+    return a.itemID<b.itemID
+  end)
+  return out
+end
+local function refreshNeeds()
+  local list=needs.list
+  if not list or C.InCombat() then return end
+  local chars=targets()
+  local options=makers()
+  local saved=ns.Tracker.Goal()
+  local target,maker=chars[1],options[1]
+  for _,ch in ipairs(chars) do
+    if ch.key==(needs.targetKey or (saved and saved.target)) then target=ch end
+  end
+  for _,v in ipairs(options) do
+    if v.key==(needs.makerKey or (saved and saved.who)) and v.prof==(needs.prof or (saved and saved.prof)) then maker=v end
+  end
+  needs.toggle:SetText(saved and not saved.paused and "Tracker on" or "Tracker off")
+  needs.title:SetText(saved and ("Tracked · "..M.Name(saved.product)) or "Choose a craft to track")
+  needs.modeButton:SetText(needs.mode=="gear" and "Gear" or "Skill-ups")
+  needs.recipient:SetText(target and ("For "..target.name.." >") or "Recipient")
+  needs.crafter:SetText(maker and (maker.name.." · "..maker.prof.." "..maker.skill.." >") or "Open professions on alts")
+  needs.level:SetText("+"..needs.ahead.." lv")
+  needs.level:SetShown(needs.mode=="gear")
+  needs.recipient:SetShown(needs.mode=="gear")
+  list.entries={}
+  list.emptyText="Open a crafting profession on your alt to record skills and recipes."
+  needs.status:SetText("")
+  if maker and target then
+    needs.targetKey,needs.makerKey,needs.prof=target.key,maker.key,maker.prof
+    local level=maker.rec.level
+    local cap=maker.rec.skillsMax and maker.rec.skillsMax[maker.prof]
+    local gate=maker.prof=="Leatherworking" and maker.skill>=125 and maker.skill<=150 and (not cap or cap==150) and
+      (level and level<20 and " · Expert at level 20" or " · Check Expert training") or (cap and maker.skill>=cap and " · At cap" or "")
+    local prefix=maker.name.." Lv "..(level or "?")..gate
+    if needs.mode=="gear" then
+      U.Load()
+      local rows,status=U.Rows(target.key,needs.ahead,false,false,maker)
+      for _,e in ipairs(rows) do
+        e.line2=e.slot.." · "..(e.learned and "Known recipe" or pattern(e.r))
+        e.nameColor=e.learned and BRIGHT or GOLD
+        if not e.learned and e.short==0 then e.right2="Mats covered" end
+      end
+      list.entries=rows
+      list.emptyText="No matching upgrades. Try a different crafter, recipient or level range."
+      needs.status:SetText(prefix.." · "..target.name.." through Lv "..((target.rec.level or 0)+needs.ahead).." · "..status)
+    else
+      list.entries=skillRows(maker)
+      needs.status:SetText(prefix.." · Estimated cost per point after training.")
+      list.emptyText="No recorded skill-ups. Open the unfiltered profession window or learn a new recipe."
+    end
+    for _,e in ipairs(list.entries) do
+      e.forKey=needs.mode=="gear" and target.key or maker.key
+      e.makerKey=maker.key
+      if ns.Tracker.Matches(e.r,e.makerKey,e.forKey) then e.name="> "..e.name end
+    end
+  end
+  fillSlots(list)
+end
+local function resetNeeds()
+  if FauxScrollFrame_SetOffset then FauxScrollFrame_SetOffset(needs.list.scroll,0) end
+  needs.list.offset=0
+  refreshNeeds()
+end
+local function needTip(e,b)
+  if C.InCombat() then return end
+  GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
+  GameTooltip:AddLine(M.Name(e.itemID))
+  GameTooltip:AddLine(e.line2)
+  local mats=U.Requirements(e.r,e.makerKey)
+  for _,g in ipairs(mats or {}) do
+    GameTooltip:AddLine(("%s · %d/%d"):format(M.Name(g.id),g.n-g.short,g.n),1,1,1)
+    if g.where~="" then GameTooltip:AddLine(g.where,0.7,0.8,1,true) end
+  end
+  if not e.learned and not e.chance then
+    GameTooltip:AddLine("Planned only. Check the recipe and profession rank before crafting.",1,0.8,0.2,true)
+    if e.r.spell then ns.Learn.AddRecipeLines(GameTooltip,e.r) end
+  end
+  GameTooltip:AddLine("Click to replace your tracked craft.")
+  GameTooltip:Show()
+end
+M.RegisterPane("needs",{
+  build=function(pane)
+    local function button(x,y,w,title,help,fn)
+      local b=CreateFrame("Button",nil,pane,"UIPanelButtonTemplate")
+      b:SetPoint("TOPLEFT",x,-y); b:SetSize(w,22); b:SetText(title)
+      K.tip(b,{title,help})
+      b:SetScript("OnClick",function() if not C.InCombat() then fn() end end)
+      return b
+    end
+    needs.crafter=button(14,72,239,"Crafter","Cycle characters and professions.",function()
+      local options=makers()
+      for i,v in ipairs(options) do
+        if v.key==needs.makerKey and v.prof==needs.prof then
+          local nextMaker=options[i%#options+1]
+          needs.makerKey,needs.prof=nextMaker.key,nextMaker.prof
+          break
+        end
+      end
+      resetNeeds()
+    end)
+    needs.recipient=button(257,72,131,"Recipient","Cycle characters who will wear the gear.",function()
+      local chars=targets()
+      for i,ch in ipairs(chars) do
+        if ch.key==needs.targetKey then needs.targetKey=chars[i%#chars+1].key; break end
+      end
+      resetNeeds()
+    end)
+    needs.level=button(392,72,62,"Levels","Include gear for the recipient's next 0–10 levels.",function()
+      needs.ahead=(needs.ahead+1)%11; resetNeeds()
+    end)
+    needs.modeButton=button(458,72,80,"Gear","Switch between gear planning and known profession skill-ups.",function()
+      needs.mode=needs.mode=="gear" and "skills" or "gear"; resetNeeds()
+    end)
+    needs.toggle=button(542,72,104,"Tracker","Show or hide your checklist without clearing it.",function()
+      local g=ns.Tracker.Goal()
+      ns.Tracker.Command(g and not g.paused and "off" or "on")
+    end)
+    needs.status=K.fontString(pane,"GameFontHighlight",14,-100)
+    needs.title=K.fontString(pane,"GameFontNormal",14,-119)
+    for _,f in ipairs({needs.status,needs.title}) do f:SetWidth(628); f:SetWordWrap(false) end
+    needs.list=buildSlots(pane,"KennyDwarfExplorersBibleNeedsScroll",144,12,function(e)
+      ns.Tracker.Pin(e.r,e.makerKey,e.forKey)
+    end,needTip,false,false)
+    hookScroll(needs.list)
+  end,
+  refresh=refreshNeeds,
+  wheel=function(d) if needs.list then wheel(needs.list,d) end end,
 })
