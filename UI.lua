@@ -15,7 +15,7 @@ local C, M = ns.Compat, ns.RM
 -- Everything UI Bot may want to tweak lives here.
 local LAYOUT = {
   width = 660, height = 702,             -- 1.2.0's 632 + 30 (tab bar) + 40 (callout card)
-  bg = { 0.05, 0.04, 0.02, 1 },          -- opaque (Kenny's pick); the old window was 0.94 over a tooltip texture
+  bg = { 0.07, 0.08, 0.10, 1 },          -- opaque dark slate (2.2.0); the old window was 0.94 over a tooltip texture
   STRIP_MODE = "hover",                  -- "hover" or "click" (see the top of this file)
   tabTop = 38, tabH = 26, tabW = 76, tabGap = 3, tabRule = 68,   -- 8 x 76 + 7 x 3 = 629 px
   navTop = 72, navRule = 98, headerTop = 102,
@@ -32,21 +32,24 @@ local LAYOUT = {
 }
 M.LAYOUT = LAYOUT
 local DIFF = { orange = { 1, 0.5, 0.25 }, yellow = { 1, 1, 0 }, green = { 0.25, 0.75, 0.25 }, grey = { 0.5, 0.5, 0.5 } }
-local GOLD = { 1, 0.82, 0 }
+local GOLD = { 0.89, 0.72, 0.34 }        -- warm dwarven gold (2.2.0)
 local WHITE = { 1, 1, 1 }                -- recipes with no skill data (grey means "no skill-up")
-local MIST = { 0.74, 0.83, 0.90 }        -- Mist (BCD3E6), the style table's idle / hint text
+local MIST = { 0.62, 0.66, 0.72 }        -- muted slate, idle / hint text (2.2.0)
 local BRIGHT = { 0.45, 1.0, 0.50 }       -- "here" pills and tooltip lines
 local SHORT = { 1, 0.35, 0.35 }          -- shortage / alert
 local PROFIT = { 0.20, 1, 0.20 }
 -- Tab and card fills (spec section 1; contrast checked with UI Bot's contrast.py, all >= 4.5:1).
-local TAB = { active = { 0.19, 0.145, 0.065, 1 }, idle = { 0.08, 0.07, 0.05, 1 } }
+local TAB = { active = { 0.10, 0.12, 0.16, 1 }, idle = { 0.07, 0.08, 0.10, 1 } }
 local CARD = {
   here = { fill = { 0.06, 0.14, 0.08, 1 }, pill = { 0.10, 0.24, 0.12, 1 }, text = BRIGHT },
-  away = { fill = { 0.09, 0.08, 0.05, 1 }, pill = { 0.15, 0.12, 0.06, 1 }, text = GOLD },
-  none = { fill = { 0.09, 0.08, 0.05, 1 }, pill = { 0.15, 0.12, 0.06, 1 }, text = MIST },
+  away = { fill = { 0.10, 0.12, 0.16, 1 }, pill = { 0.14, 0.16, 0.21, 1 }, text = GOLD },
+  none = { fill = { 0.10, 0.12, 0.16, 1 }, pill = { 0.14, 0.16, 0.21, 1 }, text = MIST },
 }
-local BADGE = { 0.10, 0.09, 0.06, 1 }
-M.COLORS = { DIFF = DIFF, GOLD = GOLD, WHITE = WHITE, MIST = MIST, BRIGHT = BRIGHT, SHORT = SHORT, PROFIT = PROFIT, TAB = TAB, CARD = CARD, BADGE = BADGE }
+local BADGE = { 0.14, 0.16, 0.21, 1 }
+-- Dark-slate surfaces shared by the window, lists and menus (2.2.0).
+local SLATE = { header = { 0.09, 0.10, 0.13, 1 }, border = { 0.18, 0.21, 0.27, 1 }, card = { 0.10, 0.12, 0.16, 1 },
+  inset = { 0.05, 0.06, 0.08, 1 }, button = { 0.14, 0.16, 0.21, 1 } }
+M.COLORS = { SLATE = SLATE, DIFF = DIFF, GOLD = GOLD, WHITE = WHITE, MIST = MIST, BRIGHT = BRIGHT, SHORT = SHORT, PROFIT = PROFIT, TAB = TAB, CARD = CARD, BADGE = BADGE }
 local function hex(c) return ("|cff%02x%02x%02x"):format(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5)) end
 M.Hex = hex
 -- Vertical positions derived from LAYOUT (the headless render in notes/deb-1.3.0-render reads these too).
@@ -723,7 +726,7 @@ function M.State() return state end
 
 local function rule(parent, y, a)
   local t = parent:CreateTexture(nil, "ARTWORK")
-  t:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], a or 0.35)
+  t:SetColorTexture(SLATE.border[1], SLATE.border[2], SLATE.border[3], (a and a < 0.3) and 0.8 or 1)
   t:SetHeight(1); t:SetPoint("TOPLEFT", 10, y); t:SetPoint("TOPRIGHT", -10, y)
   return t
 end
@@ -757,9 +760,57 @@ local function tip(frame, lines)
   frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
+-- Flat look (2.2.0): a 1 px border of four edge textures.
+local function edges(frame, col)
+  for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", 0, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", 0, 1 }, { "TOPLEFT", "BOTTOMLEFT", 1, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", 1, 0 } }) do
+    local t = frame:CreateTexture(nil, "BORDER")
+    t:SetColorTexture(col[1], col[2], col[3], col[4] or 1)
+    t:SetPoint(e[1]); t:SetPoint(e[2])
+    if e[3] == 1 then t:SetWidth(1) else t:SetHeight(1) end
+  end
+end
+
+-- Flat slate button in place of the red UIPanelButtonTemplate art. The template's own highlight stays, so
+-- LockHighlight still marks the active toggle. Text, clicks and tooltips are unchanged.
+local function flatButton(b)
+  if not b then return b end
+  for _, k in ipairs({ "Left", "Middle", "Right" }) do
+    local name = b.GetName and b:GetName()
+    local t = rawget(b, k) or (type(name) == "string" and _G[name .. k])
+    if isTable(t) and t.SetAlpha then t:SetAlpha(0) end
+  end
+  for _, m in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture" }) do
+    local t = b[m] and b[m](b)
+    if isTable(t) and t.SetAlpha then t:SetAlpha(0) end
+  end
+  if not b.flatFill then
+    b.flatFill = b:CreateTexture(nil, "BACKGROUND"); b.flatFill:SetAllPoints()
+    setFill(b.flatFill, SLATE.button)
+    edges(b, SLATE.border)
+  end
+  return b
+end
+
+-- Drag: never starts in combat, and a drag in progress stops the moment combat starts.
+local draggables = {}
+local function safeDrag(frame)
+  draggables[#draggables + 1] = frame
+  frame:SetScript("OnDragStart", function(self)
+    if C.InCombat() then return end
+    self.debMoving = true
+    self:StartMoving()
+  end)
+end
+function M.StopDrags()
+  for _, f in ipairs(draggables) do
+    if f.debMoving then f.debMoving = false; f:StopMovingOrSizing() end
+  end
+end
+
 -- Shared bits for the other panes (UITabs.lua).
 M.UIKit = { fontString = fontString, rule = rule, pill = pill, tip = tip, setColor = setColor, setFill = setFill,
-  itemIcon = itemIcon, isTable = isTable, canLayout = canLayout, hex = hex }
+  itemIcon = itemIcon, isTable = isTable, canLayout = canLayout, hex = hex, flatButton = flatButton, safeDrag = safeDrag,
+  edges = edges }
 
 local function buildSearch()
   local search = CreateFrame("EditBox", "KennyDwarfExplorersBibleSearch", win, "SearchBoxTemplate")
@@ -770,9 +821,9 @@ local function buildSearch()
   pop:SetSize(LAYOUT.popupW, 10 + 26 * LAYOUT.popupRows + 22)
   pop:SetPoint("TOPLEFT", search, "BOTTOMLEFT", -66, -3)
   pop:SetFrameStrata("DIALOG")
-  pop:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
-  pop:SetBackdropColor(0.03, 0.02, 0.01, 1)
+  pop:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+  pop:SetBackdropColor(SLATE.inset[1], SLATE.inset[2], SLATE.inset[3], 1)
+  pop:SetBackdropBorderColor(SLATE.border[1], SLATE.border[2], SLATE.border[3], 1)
   pop:Hide()
   pop.rows = {}
   for i = 1, LAYOUT.popupRows do
@@ -849,7 +900,7 @@ local function buildTabs()
     b:SetPoint("TOPLEFT", 14 + (i - 1) * (LAYOUT.tabW + LAYOUT.tabGap), -LAYOUT.tabTop)
     b.fill = b:CreateTexture(nil, "BACKGROUND"); b.fill:SetAllPoints()
     b.bar = b:CreateTexture(nil, "ARTWORK"); b.bar:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
-    b.bar:SetHeight(2); b.bar:SetPoint("TOPLEFT"); b.bar:SetPoint("TOPRIGHT")
+    b.bar:SetHeight(2); b.bar:SetPoint("BOTTOMLEFT", 8, 0); b.bar:SetPoint("BOTTOMRIGHT", -8, 0)
     local hl = b:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, LAYOUT.hoverAlpha)
     b.label = fontString(b, "GameFontNormal", 0, 0, "CENTER")
     b.label:SetText(Nav.TITLES[tab])
@@ -869,6 +920,7 @@ local function buildMaterials(mp)
   local W = LAYOUT.width
   -- Back + breadcrumb
   local back = CreateFrame("Button", nil, mp, "UIPanelButtonTemplate")
+  flatButton(back)
   back:SetSize(60, 22); back:SetPoint("TOPLEFT", 14, -LAYOUT.navTop); back:SetText("Back")
   back:SetScript("OnClick", M.GoBack)
   win.back = back
@@ -887,11 +939,13 @@ local function buildMaterials(mp)
   win.crumbCur:ClearAllPoints(); win.crumbCur:SetPoint("LEFT", arrow, "RIGHT", 6, 0)
   win.crumbCur:SetWidth(188); win.crumbCur:SetWordWrap(false); win.crumbCur:SetJustifyH("LEFT")
   local sources = CreateFrame("Button", nil, mp, "UIPanelButtonTemplate")
+  flatButton(sources)
   sources:SetSize(84, 22); sources:SetPoint("TOPRIGHT", -14, -LAYOUT.navTop); sources:SetText("Sources")
   sources:SetScript("OnClick", function() SlashCmdList.KENNYDWARFEXPLORERSBIBLE("sources") end)
   tip(sources, { "Price sources", "Shows the current provider order in chat. Prices are estimates, not completed sales." })
   -- Shown only for a fish when Forever Fishing is installed: runs its /fish journal command.
   local ff = CreateFrame("Button", nil, mp, "UIPanelButtonTemplate")
+  flatButton(ff)
   ff:SetSize(70, 22); ff:SetPoint("RIGHT", sources, "LEFT", -6, 0); ff:SetText("Fishing")
   ff:SetScript("OnClick", function() if ns.Fishing then ns.Fishing.OpenFF() end end)
   tip(ff, { "Open in Forever Fishing", "Opens Forever Fishing's Fishing Journal (/fish journal).", "Forever Fishing by Hamish336: " .. ns.Fishing.FF_URL })
@@ -911,6 +965,7 @@ local function buildMaterials(mp)
   setColor(win.priceFrom, MIST)
   win.badgeBg = pill(mp, win.priceFrom, 6, 3); setFill(win.badgeBg, BADGE); win.badgeBg:SetDrawLayer("BORDER")
   local shop = CreateFrame("Button", nil, mp, "UIPanelButtonTemplate")
+  flatButton(shop)
   shop:SetSize(64, 22); shop:SetPoint("RIGHT", win.price, "LEFT", -10, 0); shop:SetText("+ Shop")
   shop:SetScript("OnClick", function()
     local _, msg = M.ShopHeaderAction(state.id)
@@ -982,6 +1037,7 @@ local function buildMaterials(mp)
   win.fPriced = check("filterPriced", "Has a price", "Only recipes with a price for every mat and the item made.")
   win.fMake = check("filterMakeNow", "Make now", "Only recipes you can craft right now with what's in your bags and bank.")
   local mode = CreateFrame("Button", nil, mp, "UIPanelButtonTemplate")
+  flatButton(mode)
   mode:SetSize(96, 22); mode:SetPoint("TOPRIGHT", -14, -LAYOUT.filtersTop)
   mode:SetScript("OnClick", function()
     state.mode = state.mode == "uses" and "made" or "uses"; state.offset = 0; state.selected = nil; M.Refresh()
@@ -989,6 +1045,7 @@ local function buildMaterials(mp)
   tip(mode, { "Made from / Used in", "Switch between what this item crafts into and what it's made from." })
   win.modeBtn = mode
   local skill = CreateFrame("Button", nil, mp, "UIPanelButtonTemplate")
+  flatButton(skill)
   skill:SetSize(118, 22); skill:SetPoint("RIGHT", mode, "LEFT", -6, 0)
   skill:SetScript("OnClick", function() local s = M.Settings(); M.SetFilter("bestSkillUp", not s.bestSkillUp) end)
   tip(skill, { "Best skill-up", "Sorts orange, then yellow, then green recipes, cheapest per skill point first. Click again for best profit first." })
@@ -1008,7 +1065,7 @@ local function buildMaterials(mp)
   -- Recipe rows
   local top, RH, rowW = LAYOUT.rowsTop, LAYOUT.rowH, W - 24 - 20
   local well = mp:CreateTexture(nil, "BACKGROUND")
-  well:SetColorTexture(0, 0, 0, 0.27); well:SetPoint("TOPLEFT", 12, -(top - 2)); well:SetSize(rowW, RH * LAYOUT.rows + 4)
+  well:SetColorTexture(SLATE.inset[1], SLATE.inset[2], SLATE.inset[3], 0.9); well:SetPoint("TOPLEFT", 12, -(top - 2)); well:SetSize(rowW, RH * LAYOUT.rows + 4)
   win.empty = fontString(mp, "GameFontHighlight", 24, -(top + 14))
   win.empty:SetWidth(rowW - 24); win.empty:SetJustifyH("LEFT"); setColor(win.empty, MIST); win.empty:Hide()
   win.rows = {}
@@ -1030,7 +1087,7 @@ local function buildMaterials(mp)
     row.money = fontString(row, "GameFontHighlight", -8, -5, "TOPRIGHT")
     row.money:SetWidth(224); row.money:SetWordWrap(false); row.money:SetJustifyH("RIGHT")
     row.reag = fontString(row, "GameFontHighlight", 44, -22)
-    row.reag:SetTextColor(0.78, 0.78, 0.78); row.reag:SetWordWrap(false); row.reag:SetWidth(rowW - 44 - 236)
+    row.reag:SetTextColor(0.80, 0.82, 0.85); row.reag:SetWordWrap(false); row.reag:SetWidth(rowW - 44 - 236)
     row.right = fontString(row, "GameFontHighlight", -30, -22, "TOPRIGHT")
     row.right:SetWidth(198); row.right:SetWordWrap(false); row.right:SetJustifyH("RIGHT"); setColor(row.right, MIST)
     local add = CreateFrame("Button", nil, row)
@@ -1069,7 +1126,7 @@ local function buildMaterials(mp)
     -- The current page's item: a faint gold fill with a 1 px gold outline.
     b.cur = CreateFrame("Frame", nil, b)
     b.cur:SetAllPoints()
-    local fill = b.cur:CreateTexture(nil, "BACKGROUND"); fill:SetAllPoints(); fill:SetColorTexture(1, 0.82, 0, 0.14)
+    local fill = b.cur:CreateTexture(nil, "BACKGROUND"); fill:SetAllPoints(); fill:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.14)
     for _, edge in ipairs({ { "TOPLEFT", "TOPRIGHT", 0, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", 0, 1 }, { "TOPLEFT", "BOTTOMLEFT", 1, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", 1, 0 } }) do
       local t = b.cur:CreateTexture(nil, "BORDER"); t:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.85)
       t:SetPoint(edge[1]); t:SetPoint(edge[2])
@@ -1102,7 +1159,7 @@ local function buildMaterials(mp)
   win.dropsText:SetJustifyH("LEFT"); win.dropsText:SetWordWrap(false)
   local panel = CreateFrame("Frame", "KennyDwarfExplorersBibleDrops", mp, "BackdropTemplate")
   panel:SetPoint("TOPLEFT", 12, -(top - 2)); panel:SetSize(rowW, RH * LAYOUT.rows + 4)
-  panel:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" }); panel:SetBackdropColor(0.04, 0.03, 0.015, 1)
+  panel:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" }); panel:SetBackdropColor(SLATE.inset[1], SLATE.inset[2], SLATE.inset[3], 1)
   panel:SetFrameLevel((mp:GetFrameLevel() or 0) + 10)
   panel:Hide()
   -- Header row: the (-) close and "Drops from (N kills)"; the mobs below it, as many as fit.
@@ -1114,7 +1171,7 @@ local function buildMaterials(mp)
   panel.close = pclose
   panel.title = fontString(panel, "GameFontNormal", 30, -9)
   local hr = panel:CreateTexture(nil, "ARTWORK")
-  hr:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.35); hr:SetHeight(1)
+  hr:SetColorTexture(SLATE.border[1], SLATE.border[2], SLATE.border[3], 1); hr:SetHeight(1)
   hr:SetPoint("TOPLEFT", 6, -LAYOUT.dropsHeadH); hr:SetPoint("TOPRIGHT", -6, -LAYOUT.dropsHeadH)
   panel:EnableMouseWheel(true)
   panel:SetScript("OnMouseWheel", function(_, delta)
@@ -1136,6 +1193,7 @@ local function buildMaterials(mp)
   -- Export / Import: line 1 is the drop string (1.2.1 reads it), line 2 your vendor and gathering sightings (DEBDATA).
   local function shareBtn(caption, right, fn, help)
     local b = CreateFrame("Button", nil, mp, "UIPanelButtonTemplate")
+    flatButton(b)
     b:SetSize(110, 20)
     b:SetPoint("TOPRIGHT", right, -(dy + 1))
     b:SetText(caption)
@@ -1161,19 +1219,25 @@ local function build()
   win:SetPoint("CENTER")
   win:SetFrameStrata("HIGH")
   win:SetClampedToScreen(true)
-  win:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+  win:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
   win:SetBackdropColor(LAYOUT.bg[1], LAYOUT.bg[2], LAYOUT.bg[3], LAYOUT.bg[4])
+  win:SetBackdropBorderColor(SLATE.border[1], SLATE.border[2], SLATE.border[3], 1)
   win:EnableMouse(true); win:SetMovable(true); win:RegisterForDrag("LeftButton")
-  win:SetScript("OnDragStart", win.StartMoving); win:SetScript("OnDragStop", win.StopMovingOrSizing)
+  -- Header band behind the title, search and Settings.
+  local band = win:CreateTexture(nil, "BORDER")
+  band:SetColorTexture(SLATE.header[1], SLATE.header[2], SLATE.header[3], 1)
+  band:SetPoint("TOPLEFT", 1, -1); band:SetPoint("TOPRIGHT", -1, -1); band:SetHeight(LAYOUT.tabTop - 4)
   if ns.Options then
     ns.Options.Anchor(win,"guidePosition")
     local options=CreateFrame("Button",nil,win,"UIPanelButtonTemplate")
+    flatButton(options)
     options:SetPoint("TOPRIGHT",-257,-9); options:SetSize(78,22); options:SetText("Settings")
     options:SetScript("OnClick",ns.Options.Open)
   end
+  safeDrag(win)   -- after Options.Anchor, which replaces OnDragStop
   tinsert(UISpecialFrames, "KennyDwarfExplorersBibleFrame")
-  fontString(win, "GameFontNormalLarge", 14, -12):SetText("Dwarf Explorer's Bible")
+  local title = fontString(win, "GameFontNormalLarge", 14, -12)
+  title:SetText("Dwarf Explorer's Bible"); setColor(title, GOLD)
   local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -2, -2)
   buildSearch()
@@ -1193,7 +1257,7 @@ local function build()
   local Y = M.LayoutY()
   rule(win, -Y.footRule, 0.2)
   local key = fontString(win, "GameFontHighlight", 14, -Y.footKey)
-  key:SetTextColor(0.78, 0.78, 0.78)
+  key:SetTextColor(0.80, 0.82, 0.85)
   key:SetText(KEYS.materials)
   win.key = key
   win.foot = fontString(win, "GameFontDisable", 14, -Y.footNote)
@@ -1289,7 +1353,9 @@ M.tabHandler = ns.Nav.RegisterTabHandler(function(tab) if M.ShownPane() ~= tab t
 -- Width-dependent layout skipped in combat runs once it ends.
 local regen = CreateFrame("Frame")
 regen:RegisterEvent("PLAYER_REGEN_ENABLED")
-regen:SetScript("OnEvent", function()
+regen:RegisterEvent("PLAYER_REGEN_DISABLED")
+regen:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_REGEN_DISABLED" then M.StopDrags(); return end
   if not layoutPending then return end
   layoutPending = false
   if win and win:IsShown() then M.RefreshCurrent() end

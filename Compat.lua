@@ -26,9 +26,10 @@ C.SafeNumber = safeNumber
 
 function C.InCombat()
   if C_RestrictedActions and C_RestrictedActions.InCombatLockdown then
-    return C_RestrictedActions.InCombatLockdown() == true
+    return C.Safe(C_RestrictedActions.InCombatLockdown()) == true
   end
-  if UnitAffectingCombat then return UnitAffectingCombat("player") == true end
+  if InCombatLockdown then return C.Safe(InCombatLockdown()) == true end
+  if UnitAffectingCombat then return C.Safe(UnitAffectingCombat("player")) == true end
   return false
 end
 

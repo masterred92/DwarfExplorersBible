@@ -1,6 +1,6 @@
 <p align="center"><img src="media/logo.png" alt="Dwarf Explorer's Bible logo" width="200"></p>
 
-# Dwarf Explorer's Bible (WoW: Forever) v2.1.0
+# Dwarf Explorer's Bible (WoW: Forever) v2.2.0
 
 Click the minimap icon to toggle the guide, Shift-click for budget levelling or right-click for settings. Drag to move it. Use **Settings** in the guide or **Options > AddOns > Dwarf Explorer's Bible** to adjust alerts, tooltips, sharing, upgrade range and budget. Changes save immediately.
 

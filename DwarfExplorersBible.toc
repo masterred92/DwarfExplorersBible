@@ -1,8 +1,8 @@
-## Interface: 16001
+## Interface: 16001, 16002
 ## Title: Dwarf Explorer's Bible
 ## Notes: Plan dungeon gear, levelling, crafts and shopping across characters. Type /deb for the guide.
 ## Author: Kenny
-## Version: 2.1.0
+## Version: 2.2.0
 ## SavedVariables: KennyDwarfExplorersBibleDB
 ## OptionalDeps: DropTables_Data, PriceLog, Auctionator, TradeSkillMaster, Auc-Advanced, LibDataBroker-1.1
 ## X-License: MIT

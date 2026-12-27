@@ -11,4 +11,8 @@ echo "luac -p OK"
 luacheck . --formatter plain
 echo "luacheck OK"
 for t in tests/test_*.lua; do lua "$t"; done
-if [ -n "$1" ]; then python3 tools/verify_api.py "$1" *.lua > /tmp/verify_api.out || { cat /tmp/verify_api.out; exit 1; }; tail -1 /tmp/verify_api.out; fi
+for src in "$@"; do
+  [ -n "$src" ] || continue
+  python3 tools/verify_api.py "$src" *.lua > /tmp/verify_api.out || { cat /tmp/verify_api.out; exit 1; }
+  echo "API check against $(cat "$src/version.txt" 2>/dev/null || echo unknown): $(tail -1 /tmp/verify_api.out)"
+done

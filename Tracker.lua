@@ -114,16 +114,18 @@ local function build()
   p:SetScript("OnDragStart",function(b) if not C.InCombat() then b:StartMoving() end end)
   p:SetScript("OnDragStop",function(b) b:StopMovingOrSizing() end)
   if ns.Options then ns.Options.Anchor(p,"trackerPosition") end
+  M.UIKit.safeDrag(p)   -- no drag in combat; a drag stops when combat starts
   local bg=p:CreateTexture(nil,"BACKGROUND")
-  bg:SetAllPoints(); bg:SetColorTexture(0.065,0.044,0.022,0.96)
+  bg:SetAllPoints(); bg:SetColorTexture(0.07,0.08,0.10,0.96)
   local edge=p:CreateTexture(nil,"ARTWORK")
-  edge:SetPoint("TOPLEFT"); edge:SetSize(W,2); edge:SetColorTexture(0.95,0.72,0.22,1)
+  edge:SetPoint("TOPLEFT"); edge:SetSize(W,2); edge:SetColorTexture(0.89,0.72,0.34,1)
   p.title=label(p,10,10,W-104,"GameFontNormal")
   p.sub=label(p,10,29,W-20)
   p.progress=p:CreateTexture(nil,"ARTWORK")
   p.progress:SetPoint("TOPLEFT",10,-48); p.progress:SetColorTexture(0.4,0.9,0.5,1)
   local function button(text,x,w,fn)
     local b=CreateFrame("Button",nil,p,"UIPanelButtonTemplate")
+    M.UIKit.flatButton(b)
     b:SetPoint("TOPRIGHT",x,-6); b:SetSize(w,22); b:SetText(text); b:SetScript("OnClick",fn)
     return b
   end
