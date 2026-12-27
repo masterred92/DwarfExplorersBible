@@ -145,14 +145,14 @@ function Core.ShowText(key, title, text, opts)
     w:SetPoint("CENTER")
     w:SetFrameStrata("DIALOG")
     w:SetClampedToScreen(true)
-    w:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-      edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16,
-      insets = { left = 4, right = 4, top = 4, bottom = 4 } })
-    w:SetBackdropColor(0, 0, 0, 0.92)
+    w:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    w:SetBackdropColor(0.07, 0.08, 0.10, 0.98)
+    w:SetBackdropBorderColor(0.18, 0.21, 0.27, 1)
     w:EnableMouse(true)
     w:SetMovable(true)
     w:RegisterForDrag("LeftButton")
-    w:SetScript("OnDragStart", w.StartMoving)
+    if ns.RM and ns.RM.UIKit then ns.RM.UIKit.safeDrag(w)
+    else w:SetScript("OnDragStart", function(self) if not C.InCombat() then self:StartMoving() end end) end
     w:SetScript("OnDragStop", w.StopMovingOrSizing)
     w.title = w:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     w.title:SetPoint("TOPLEFT", 12, -10)
@@ -171,12 +171,14 @@ function Core.ShowText(key, title, text, opts)
     scroll:SetScrollChild(edit)
     w.edit = edit
     local close = CreateFrame("Button", nil, w, "UIPanelButtonTemplate")
+    if ns.RM and ns.RM.UIKit then ns.RM.UIKit.flatButton(close) end
     close:SetSize(80, 22)
     close:SetPoint("BOTTOMRIGHT", -12, 10)
     close:SetText("Close")
     close:SetScript("OnClick", function() w:Hide() end)
     w.close = close
     local action = CreateFrame("Button", nil, w, "UIPanelButtonTemplate")
+    if ns.RM and ns.RM.UIKit then ns.RM.UIKit.flatButton(action) end
     action:SetSize(120, 22)
     action:SetPoint("BOTTOMLEFT", 12, 10)
     action:Hide()

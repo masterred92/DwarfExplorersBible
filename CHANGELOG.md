@@ -1,3 +1,12 @@
+## 2.2.0
+
+- New dark-slate look across the guide: flat 1 px borders, a slim header band, warm dwarven gold accents, muted slate hint text and flat slate buttons in place of the red template art.
+- Tabs use a gold underline under the active tab. Lists, section headers, menus and the search popup use the same slate surfaces.
+- The Export / Import windows and the craft tracker match the new look.
+- Dragging the guide, the craft tracker or an Export / Import window never starts in combat, and a drag in progress stops when combat starts. Opening and closing the guide in combat works as before.
+- Supports WoW: Forever 1.60.1 and 1.60.2. Combat and player map reads treat secret or failed values as unknown.
+- Existing `KennyDwarfExplorersBibleDB` saves, slash commands, tabs and settings are unchanged.
+
 ## 2.1.0
 
 - Open Dungeons with `/deb dungeons` or plan an exact level with `/deb twink 29`. Compare gear by character, build, dungeon and slot. Pin targets and check their next known replacements. Rankings use sampled loot and weighted stats.

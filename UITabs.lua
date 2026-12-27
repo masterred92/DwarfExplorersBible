@@ -9,6 +9,7 @@ local L = M.LAYOUT
 local K = M.UIKit
 local GOLD, MIST, BRIGHT, SHORT, WHITE = M.COLORS.GOLD, M.COLORS.MIST, M.COLORS.BRIGHT, M.COLORS.SHORT, M.COLORS.WHITE
 local hex = M.Hex
+local SLATE = M.COLORS.SLATE
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 local ROW_W = L.width - 24 - 20
 
@@ -17,7 +18,7 @@ local ROW_W = L.width - 24 - 20
 local function buildSlots(pane, name, top, n, onClick, onEnter, withCheck, withRemove)
   local fs = K.fontString
   local well = pane:CreateTexture(nil, "BACKGROUND")
-  well:SetColorTexture(0, 0, 0, 0.27); well:SetPoint("TOPLEFT", 12, -(top - 2)); well:SetSize(ROW_W, L.rowH * n + 4)
+  well:SetColorTexture(SLATE.inset[1], SLATE.inset[2], SLATE.inset[3], 0.9); well:SetPoint("TOPLEFT", 12, -(top - 2)); well:SetSize(ROW_W, L.rowH * n + 4)
   local slots = {}
   for i = 1, n do
     local s = CreateFrame("Button", nil, pane)
@@ -33,9 +34,9 @@ local function buildSlots(pane, name, top, n, onClick, onEnter, withCheck, withR
     s.hdrRight = fs(s, "GameFontHighlight", -8, -22, "TOPRIGHT")
     s.hdrRight:SetWidth(198); s.hdrRight:SetWordWrap(false); s.hdrRight:SetJustifyH("RIGHT")
     s.sectionFill = s:CreateTexture(nil, "BACKGROUND"); s.sectionFill:SetPoint("BOTTOMLEFT", 2, 1); s.sectionFill:SetPoint("BOTTOMRIGHT", -2, 1); s.sectionFill:SetHeight(23)
-    s.sectionFill:SetColorTexture(0.14, 0.105, 0.045, 1); s.sectionFill:Hide()
+    s.sectionFill:SetColorTexture(SLATE.card[1], SLATE.card[2], SLATE.card[3], 1); s.sectionFill:Hide()
     s.hdrRule = s:CreateTexture(nil, "ARTWORK")
-    s.hdrRule:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.35); s.hdrRule:SetHeight(1)
+    s.hdrRule:SetColorTexture(SLATE.border[1], SLATE.border[2], SLATE.border[3], 1); s.hdrRule:SetHeight(1)
     s.hdrRule:SetPoint("BOTTOMLEFT", 4, 1); s.hdrRule:SetPoint("BOTTOMRIGHT", -4, 1)
     -- item row
     local x = 4
@@ -143,6 +144,7 @@ local function toggles(pane, defs, y, onPick)
   for i = #defs, 1, -1 do
     local d = defs[i]
     local b = CreateFrame("Button", nil, pane, "UIPanelButtonTemplate")
+    K.flatButton(b)
     b:SetSize(d.w, 22); b:SetPoint("TOPRIGHT", right, -y); b:SetText(d.text)
     b:SetScript("OnClick", function() onPick(d.key) end)
     K.tip(b, { d.text, d.help })
@@ -294,6 +296,7 @@ M.RegisterPane("shopping", {
     shop.forText = fs(pane, "GameFontNormal", 14, -(L.navTop + 4))
     shop.forText:SetWordWrap(false); shop.forText:SetJustifyH("LEFT"); shop.forText:SetWidth(L.width - 28 - 200 - 12)
     local all = CreateFrame("Button", nil, pane, "UIPanelButtonTemplate")
+    K.flatButton(all)
     all:SetSize(96, 22); all:SetPoint("TOPRIGHT", -14, -L.navTop); all:SetText("Clear all")
     all.armed = false
     -- Clear all asks once: the first click arms it for 4 seconds ("Click again"), the second clears.
@@ -308,6 +311,7 @@ M.RegisterPane("shopping", {
     end)
     K.tip(all, { "Clear all", "Empties the whole list. Click twice to be sure." })
     local done = CreateFrame("Button", nil, pane, "UIPanelButtonTemplate")
+    K.flatButton(done)
     done:SetSize(96, 22); done:SetPoint("RIGHT", all, "LEFT", -6, 0); done:SetText("Clear done")
     done:SetScript("OnClick", function() ns.Shopping.ClearDone(); shopRefresh() end)
     K.tip(done, { "Clear done", "Removes the lines you ticked." })
@@ -724,6 +728,7 @@ M.RegisterPane("upgrades",{
   build=function(pane)
     local function button(x,y,w,label,help,fn)
       local b=CreateFrame("Button",nil,pane,"UIPanelButtonTemplate")
+      K.flatButton(b)
       b:SetSize(w,22); b:SetPoint("TOPLEFT",x,-y); b:SetText(label)
       b:SetScript("OnClick",fn); K.tip(b,{label,help})
       return b
@@ -744,7 +749,7 @@ M.RegisterPane("upgrades",{
     gear.menu:SetSize(432,104); gear.menu:SetPoint("TOPLEFT",14,-L.listTop)
     gear.menu:EnableMouse(true)
     local bg=gear.menu:CreateTexture(nil,"BACKGROUND")
-    bg:SetAllPoints(); bg:SetColorTexture(0.08,0.06,0.03,1)
+    bg:SetAllPoints(); bg:SetColorTexture(SLATE.card[1],SLATE.card[2],SLATE.card[3],1)
     gear.menu:Hide()
     pane:HookScript("OnHide",function() gear.menu:Hide() end)
     gear.slotButton=button(14,L.navTop+25,110,gear.slot,"Filter by equipment slot.",function()
@@ -753,6 +758,7 @@ M.RegisterPane("upgrades",{
     for i,label in ipairs({"All slots","Head","Neck","Shoulders","Back","Chest","Wrists","Hands",
       "Waist","Legs","Feet","Ring","Trinket","Main hand","Off hand","Ranged"}) do
       local choice=CreateFrame("Button",nil,gear.menu,"UIPanelButtonTemplate")
+      K.flatButton(choice)
       choice:SetSize(106,24); choice:SetPoint("TOPLEFT",1+108*((i-1)%4),-1-26*math.floor((i-1)/4))
       choice:SetText(label)
       choice:SetScript("OnClick",function() gear.slot=label; gear.slotButton:SetText(label); resetGear() end)
@@ -781,6 +787,7 @@ M.RegisterPane("upgrades",{
         field:SetWidth(230)
       end
       s.track=CreateFrame("Button",nil,s,"UIPanelButtonTemplate")
+      K.flatButton(s.track)
       s.track:SetSize(56,22); s.track:SetPoint("RIGHT",-4,0)
       K.tip(s.track,{"Track materials","Pin this craft across your faction on this realm. Replaces your current target. Stop clears it."})
       s.track:SetScript("OnClick",function()
@@ -943,6 +950,7 @@ M.RegisterPane("needs",{
   build=function(pane)
     local function button(x,y,w,title,help,fn)
       local b=CreateFrame("Button",nil,pane,"UIPanelButtonTemplate")
+      K.flatButton(b)
       b:SetPoint("TOPLEFT",x,-y); b:SetSize(w,22); b:SetText(title)
       K.tip(b,{title,help})
       b:SetScript("OnClick",function() if not C.InCombat() then fn() end end)
@@ -1134,6 +1142,7 @@ if ns.Dungeons then
     build=function(pane)
       local function button(x,y,w,label,help,fn)
         local b=CreateFrame("Button",nil,pane,"UIPanelButtonTemplate")
+        K.flatButton(b)
         b:SetPoint("TOPLEFT",x,-y); b:SetSize(w,22); b:SetText(label)
         b:RegisterForClicks("LeftButtonUp","RightButtonUp")
         b:SetScript("OnClick",function(_,mouse)
@@ -1151,7 +1160,7 @@ if ns.Dungeons then
       menu:SetFrameStrata("DIALOG")
       menu:SetSize(632,372); menu:SetPoint("TOPLEFT",14,-121)
       local bg=menu:CreateTexture(nil,"BACKGROUND")
-      bg:SetAllPoints(); bg:SetColorTexture(.09,.064,.035,1)
+      bg:SetAllPoints(); bg:SetColorTexture(SLATE.card[1],SLATE.card[2],SLATE.card[3],1)
       pane:HookScript("OnHide",function() menu:Hide() end)
       local cells,page,choices,field={},1,{},nil
       local function paint()
@@ -1163,6 +1172,7 @@ if ns.Dungeons then
       end
       local function menuButton(x,y,w,label,fn)
         local b=CreateFrame("Button",nil,menu,"UIPanelButtonTemplate")
+        K.flatButton(b)
         b:SetSize(w,24); b:SetPoint("TOPLEFT",x,-y)
         b:SetText(label); b:SetScript("OnClick",fn)
         return b

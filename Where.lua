@@ -116,7 +116,11 @@ end
 function W.PlayerZone()
   local zone = C.GetZone()
   local sub = GetSubZoneText and C.Safe(GetSubZoneText()) or nil
-  local map = C_Map and C_Map.GetBestMapForUnit and C.SafeNumber(C_Map.GetBestMapForUnit("player"))
+  local map
+  if C_Map and C_Map.GetBestMapForUnit then
+    local ok, id = pcall(C_Map.GetBestMapForUnit, "player")
+    if ok then map = C.SafeNumber(id) end   -- a secret or failed reading is unknown
+  end
   return zone, (sub ~= "" and sub or nil), map
 end
 function W.PlayerLevel() return UnitLevel and C.SafeNumber(UnitLevel("player")) or nil end
