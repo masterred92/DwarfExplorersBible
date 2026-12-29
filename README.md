@@ -173,6 +173,7 @@ With a compatible PriceLog, expanded tooltips display seven-day asking-price obs
 
 ## Download
 - **CurseForge:** [Dwarf Explorer's Bible on CurseForge](https://www.curseforge.com/wow/addons/dwarf-explorers-bible)
+- **Optional support:** [Sponsor MasterRed on GitHub](https://github.com/sponsors/masterred92) to help fund testing and updates. Every feature stays free.
 - **GitHub:** [Releases](https://github.com/masterred92/DwarfExplorersBible/releases) · [Issues](https://github.com/masterred92/DwarfExplorersBible/issues)
 - **More by Kenny:** [PriceLog](https://github.com/masterred92/PriceLog) · [MatTooltip](https://github.com/masterred92/MatTooltip) · [NeutralFlip](https://github.com/masterred92/NeutralFlip) · [GoldPerSpot](https://github.com/masterred92/GoldPerSpot) · [all WoW: Forever addons](https://github.com/masterred92/wow-forever-addons)
 
