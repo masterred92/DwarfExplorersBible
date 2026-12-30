@@ -593,6 +593,15 @@ refreshLevelGuide = function()
   if plan.trainerOnlyTo and plan.trainerOnlyTo < 300 then bits[#bits + 1] = "trainer recipes stop at " .. plan.trainerOnlyTo end
   win.levelGuide.note:SetText(table.concat(bits, " · "))
   win.levelGuide.mode:SetText(plan.mode == "fewest" and "Fewest" or "Cheapest")
+  local LV = ns.Leveling
+  local trainer = LV.TrainerLine and LV.Docked() and LV.TrainerLine(plan)
+  win.levelGuide.extra:SetText(trainer or (plan.covered and LV.GatherLine() or ""))
+  for _, prof in ipairs(LV.GATHER) do
+    local b = win.levelGuide.gather[prof]
+    b:SetShown(not trainer)
+    local o = LV.GatherOverride(prof)
+    b:SetText(prof .. (o == nil and "" or (o and ": on" or ": off")))
+  end
 end
 M.RefreshLevelGuide = refreshLevelGuide
 
@@ -1242,6 +1251,21 @@ local function buildMaterials(mp)
     s.levelMode = s.levelMode == "fewest" and "cheapest" or "fewest"
     M.Refresh()
   end, { "Cheapest / Fewest", "Cheapest spends the least gold. Fewest uses the least raw materials. Both show gold and counts." })
+  guide.extra = fontString(guide, "GameFontHighlight", 4, -50)
+  guide.extra:SetWidth(rowW - 8); guide.extra:SetWordWrap(false); guide.extra:SetJustifyH("LEFT"); setColor(guide.extra, MIST)
+  -- Gathering professions: click cycles auto (from your alts), on, off.
+  guide.gather = {}
+  for i, prof in ipairs(ns.Leveling and ns.Leveling.GATHER or {}) do
+    local b = CreateFrame("Button", nil, guide, "UIPanelButtonTemplate")
+    flatButton(b)
+    b:SetSize(84, 18); b:SetPoint("BOTTOMLEFT", (i - 1) * 88, 2); b:SetText(prof)
+    b:SetScript("OnClick", function()
+      ns.Leveling.CycleGatherOverride(prof)
+      M.Refresh()
+    end)
+    tip(b, { prof, "Counts " .. prof .. " materials as gathered (free). Auto uses the gathering professions on your alts. Click to switch auto, on, off." })
+    guide.gather[prof] = b
+  end
   guide:EnableMouse(true)
   tip(guide, function()
     local LV = ns.Leveling

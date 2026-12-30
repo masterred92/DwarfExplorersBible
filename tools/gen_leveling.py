@@ -346,16 +346,18 @@ def simulate(steps, cands, start=1):
         if item not in by_product or item in visiting:
             raw[item] += qty
             return
-        if stock[item] >= qty - 1e-9:
+        use = min(stock[item], qty)
+        stock[item] -= use
+        need = qty - use
+        if need <= 1e-9:
             return
-        need = qty - stock[item]
         r = by_product[item]
         n = need / r["min"]
         visiting.add(item)
         for j, q in r["reagents"]:
             ensure(j, q * n)
         visiting.remove(item)
-        stock[item] += n * r["min"]
+        stock[item] += n * r["min"] - need
 
     skill = start
     for st in steps:
@@ -368,12 +370,7 @@ def simulate(steps, cands, start=1):
             continue
         for j, q in r["reagents"]:
             need = q * crafts
-            if j in by_product:
-                if stock[j] < need:
-                    ensure(j, need)
-                stock[j] -= need
-            else:
-                raw[j] += need
+            ensure(j, need)
         stock[r["product"]] += r["min"] * crafts
         skill = st["to"]
     return raw, skill

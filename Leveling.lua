@@ -15,6 +15,8 @@ LV.GATES = { 75, 150, 225 }
 LV.OVERTIME = { [0] = 0, [1] = 0.04, [2] = 0.08, [3] = 0.12, [4] = 0.16, [5] = 0.20 }
 
 local db
+local docked, savedPoint, trainerProf
+local trainerRows = {}
 
 function LV.Attach(d)
   db = d
@@ -72,6 +74,33 @@ function LV.SetGatherOverride(prof, value)
   if ns.Cache then ns.Cache.Bump() end
 end
 
+-- Manual override for one gathering profession: nil = use the alt records, true = count it, false = ignore it.
+function LV.GatherOverride(prof)
+  local over = db and db.gatherOverride or {}
+  return over[prof]
+end
+
+function LV.CycleGatherOverride(prof)
+  local cur = LV.GatherOverride(prof)
+  if cur == nil then LV.SetGatherOverride(prof, true)
+  elseif cur == true then LV.SetGatherOverride(prof, false)
+  else LV.SetGatherOverride(prof, nil) end
+  return LV.GatherOverride(prof)
+end
+
+-- "Gathering: Mining (alt), Skinning (manual)" plus each profession's override state for the buttons.
+function LV.GatherLine()
+  local flags, parts = LV.Gatherers(), {}
+  for _, prof in ipairs(LV.GATHER) do
+    if flags[prof] then
+      local o = LV.GatherOverride(prof)
+      parts[#parts + 1] = prof .. (o == true and " (manual)" or "")
+    end
+  end
+  if #parts == 0 then return "Gathering: none on your alts" end
+  return "Gathering: " .. table.concat(parts, ", ")
+end
+
 function LV.GatherMask(flags)
   flags = flags or LV.Gatherers()
   local mask = 0
@@ -102,7 +131,8 @@ function LV.Chance(r, skill, overtime)
   return math.min(1, base * (1 + bonus))
 end
 
-local function routeSteps(prof, mode, stations, mask)
+-- Candidate routes for a profession: the fewest-materials route plus every bundled cheapest route.
+local function routeSteps(prof, mode, stations)
   local data = ns.LevelingData and ns.LevelingData.routes and ns.LevelingData.routes[prof]
   if not data then return nil end
   local tag = stations and "station" or "plain"
@@ -112,9 +142,7 @@ local function routeSteps(prof, mode, stations, mask)
   end
   local block = data.cheapest and data.cheapest[tag]
   if not block or not block.routes or #block.routes == 0 then return nil end
-  local idx = (block.mask and block.mask[mask + 1]) or 0
-  local route = block.routes[idx + 1] or block.routes[1]
-  return route and route.steps, data.trainerOnlyTo
+  return block.routes, data.trainerOnlyTo
 end
 
 function LV.Mode()
@@ -135,6 +163,7 @@ end
 
 -- Profession the guide follows: the open material's recipe, else the first covered profession you have.
 function LV.Profession()
+  if docked and trainerProf and LV.Covered(trainerProf) then return trainerProf end
   local st = RM.State and RM.State()
   if st and st.id then
     local made = RM.byProduct[st.id]
@@ -160,7 +189,7 @@ end
 
 -- Walk the route from the player's skill. Intermediates are crafted when stock is short.
 -- Owned counts include mailable alts. Gathered materials stay on the shopping list but cost no gold.
-function LV.Plan(prof, skill)
+function LV.Plan(prof, skill, forced)
   prof = prof or LV.Profession()
   skill = skill or RM.Skill(prof) or 1
   skill = math.max(1, math.floor(skill))
@@ -175,8 +204,30 @@ function LV.Plan(prof, skill)
     return plan
   end
   local flags = LV.Gatherers()
-  local steps, trainerOnlyTo = routeSteps(prof, plan.mode, LV.StationsOn(), LV.GatherMask(flags))
+  local steps, trainerOnlyTo
+  local data = ns.LevelingData and ns.LevelingData.routes and ns.LevelingData.routes[prof]
+  if forced then
+    steps, trainerOnlyTo = forced, data and data.trainerOnlyTo
+  elseif plan.mode == "cheapest" then
+    -- Pick the bundled route with the lowest gold still to spend, counting owned and gathered mats.
+    local routes
+    routes, trainerOnlyTo = routeSteps(prof, "cheapest", LV.StationsOn())
+    local best, bestScore
+    local fewest = routeSteps(prof, "fewest", LV.StationsOn())
+    local candidates = {}
+    for _, r in ipairs(routes or {}) do candidates[#candidates + 1] = r.steps end
+    if fewest then candidates[#candidates + 1] = fewest end
+    for _, cand in ipairs(candidates) do
+      local p = LV.Plan(prof, skill, cand)
+      local score = p.gold + (p.incomplete and 1e12 or 0)
+      if not best or score < bestScore then best, bestScore = cand, score end
+    end
+    steps = best
+  else
+    steps, trainerOnlyTo = routeSteps(prof, plan.mode, LV.StationsOn())
+  end
   plan.trainerOnlyTo = trainerOnlyTo or 300
+  plan.route = steps
   if not steps then
     plan.note = "No route is bundled for " .. prof .. "."
     return plan
@@ -339,6 +390,7 @@ function LV.TrainerServices()
       out[#out + 1] = { index = i, name = name, kind = kind, skill = skillName, rank = rank, spell = spell }
     end
   end
+  trainerRows = out
   return out
 end
 
@@ -355,6 +407,32 @@ function LV.TrainerMark(spell, plan)
   return "not needed"
 end
 
+-- Trainer recipes the route still uses: learn now (needed for the current step), learn later, not needed.
+function LV.TrainerLine(plan)
+  if not docked then return nil end
+  plan = plan or LV.Plan()
+  local groups = { ["learn now"] = {}, ["learn later"] = {}, ["not needed"] = {} }
+  local seen = {}
+  for _, row in ipairs(trainerRows) do
+    if row.spell and not seen[row.spell] and row.kind ~= "used" then
+      seen[row.spell] = true
+      local mark = LV.TrainerMark(row.spell, plan)
+      groups[mark][#groups[mark] + 1] = row.name
+    end
+  end
+  local parts = {}
+  for _, mark in ipairs({ "learn now", "learn later", "not needed" }) do
+    local names = groups[mark]
+    if #names > 0 then
+      local shown = table.concat(names, ", ", 1, math.min(3, #names))
+      if #names > 3 then shown = shown .. (" +%d"):format(#names - 3) end
+      parts[#parts + 1] = mark .. ": " .. shown
+    end
+  end
+  if #parts == 0 then return "Trainer: no recipes listed." end
+  return "Trainer: " .. table.concat(parts, " · ")
+end
+
 function LV.TrainerProf()
   if not GetTrainerServiceSkillLine or not GetNumTrainerServices then return nil end
   local n = C.SafeNumber(GetNumTrainerServices()) or 0
@@ -366,7 +444,6 @@ function LV.TrainerProf()
 end
 
 -- Dock the guide to the right of the trainer. Layout only out of combat.
-local docked, savedPoint
 function LV.DockToTrainer()
   local s = settings()
   if s.trainerGuide == false then return false end
@@ -374,7 +451,8 @@ function LV.DockToTrainer()
   local frame = RM.Frame and RM.Frame()
   local trainer = _G.ClassTrainerFrame
   if not (frame and trainer and trainer.IsShown and trainer:IsShown()) then return false end
-  if not LV.TrainerProf() then return false end
+  trainerProf = LV.TrainerProf()
+  if not trainerProf then return false end
   if not docked then
     local point, rel, relPoint, x, y = frame:GetPoint(1)
     savedPoint = { point, rel, relPoint, x, y }
@@ -399,7 +477,7 @@ function LV.Undock()
   else
     frame:SetPoint("CENTER")
   end
-  docked, savedPoint = false, nil
+  docked, savedPoint, trainerProf = false, nil, nil
 end
 
 function LV.Docked() return docked == true end
@@ -411,9 +489,14 @@ f:RegisterEvent("TRAINER_UPDATE")
 f:RegisterEvent("PLAYER_REGEN_ENABLED")
 f:SetScript("OnEvent", function(_, event)
   if event == "TRAINER_SHOW" or event == "TRAINER_UPDATE" then
-    if C.InCombat() then LV.trainerPending = true; return end
+    if C.InCombat() then
+      LV.trainerPending = true
+      if event == "TRAINER_SHOW" then LV.dockPending = true end
+      return
+    end
     ns.Core.SafeCall("trainer learn", LV.TrainerServices)
-    if event == "TRAINER_SHOW" then ns.Core.SafeCall("trainer dock", LV.DockToTrainer) end
+    if event == "TRAINER_SHOW" then ns.Core.SafeCall("trainer dock", LV.DockToTrainer)
+    elseif docked and RM.Refresh then RM.Refresh() end
   elseif event == "TRAINER_CLOSED" then
     ns.Core.SafeCall("trainer undock", LV.Undock)
   elseif event == "PLAYER_REGEN_ENABLED" then

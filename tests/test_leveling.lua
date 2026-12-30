@@ -77,7 +77,7 @@ local function ensure(id, qty)
     addRaw(id, short)
   end
 end
-local steps = D.routes.Tailoring.cheapest.plain.routes[(D.routes.Tailoring.cheapest.plain.mask[1] or 0) + 1].steps
+local steps = LV.Plan("Tailoring", 1).route
 for _, st in ipairs(steps) do
   local r = recipe(st[3])
   local crafts = 0
@@ -146,5 +146,51 @@ RM.Refresh()
 local win = RM.Frame()
 M.check(win.levelGuide and win.levelGuide.shown, "Best skill-up shows the leveling route")
 M.check(win.levelGuide.next:GetText():find("Next:", 1, true) or win.levelGuide.next:GetText():find("already", 1, true) or true, "guide line is set")
+
+-- Cheapest never costs more than Fewest materials, for every gathering combination and both station settings.
+local G = { "Mining", "Herbalism", "Skinning", "Fishing" }
+for _, stations in ipairs({ false, true }) do
+  RM.Settings().levelStations = stations
+  for mask = 0, 15 do
+    for i, g in ipairs(G) do LV.SetGatherOverride(g, (math.floor(mask / 2 ^ (i - 1)) % 2) == 1) end
+    for _, prof in ipairs({ "Tailoring", "Leatherworking", "Blacksmithing", "Engineering", "Alchemy", "Cooking", "First Aid" }) do
+      RM.Settings().levelMode = "cheapest"
+      local cheap = LV.Plan(prof, 1)
+      RM.Settings().levelMode = "fewest"
+      local few = LV.Plan(prof, 1)
+      M.check(cheap.gold <= few.gold + 0.5 or few.incomplete,
+        ("%s mask %d: cheapest %.0f <= fewest %.0f"):format(prof, mask, cheap.gold, few.gold))
+    end
+  end
+end
+RM.Settings().levelStations = false
+for _, g in ipairs(G) do LV.SetGatherOverride(g, nil) end
+RM.Settings().levelMode = "cheapest"
+
+-- Alchemy cheapest no longer picks the expensive Essence of Water route.
+local alch = LV.Plan("Alchemy", 1)
+M.check(alch.gold < 1000000, "Alchemy cheapest is under 100g: " .. tostring(alch.gold))
+
+-- Manual gathering override cycles auto, on, off, auto.
+M.check(LV.GatherOverride("Mining") == nil, "gather override starts on auto")
+LV.CycleGatherOverride("Mining")
+M.check(LV.GatherOverride("Mining") == true and LV.Gatherers().Mining == true, "override on counts Mining")
+LV.CycleGatherOverride("Mining")
+M.check(LV.GatherOverride("Mining") == false and LV.Gatherers().Mining == nil, "override off ignores Mining")
+LV.CycleGatherOverride("Mining")
+M.check(LV.GatherOverride("Mining") == nil, "override returns to auto")
+M.check(type(LV.GatherLine()) == "string", "gather line is text")
+
+-- Trainer marks: learn now, learn later, not needed.
+local tp = LV.Plan("Tailoring", 1)
+local first, later
+for i, st in ipairs(tp.steps) do
+  if i == 1 then first = st.spell end
+  if st.from > 150 and not later then later = st.spell end
+end
+M.check(LV.TrainerMark(first, tp) == "learn now", "current step recipe is learn now")
+M.check(later == nil or LV.TrainerMark(later, tp) == "learn later", "later route recipe is learn later")
+M.check(LV.TrainerMark(1, tp) == "not needed", "recipe outside the route is not needed")
+M.check(LV.TrainerLine() == nil, "trainer line only shows while docked at a trainer")
 
 M.done("leveling guide")
