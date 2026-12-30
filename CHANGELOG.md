@@ -4,6 +4,7 @@
 - Choose Cheapest or Fewest materials. Both show expected gold and material counts from your current skill. Owned mats on you and your alts reduce what is still needed. Marked gathering professions count those materials as gathered.
 - Trainer learn skills are estimates until you open a profession trainer. The guide can open beside the trainer and mark recipes the route needs. It never trains for you.
 - Cheapest checks every bundled route, and the fewest-materials route, against your owned and gathered materials, and shows the one with the lowest gold still to spend, so it never costs more than Fewest materials.
+- Leveling routes only use materials a vendor sells or that have an auction price, leave out bind-on-pickup, raid and rare specialty bars, and never need more than 3,000 of one material. Leatherworking buys Light, Medium, Heavy, Thick and Rugged Leather instead of turning huge piles of Ruined Leather Scraps into higher leather.
 - Beside a profession trainer, the lower pane lists that trainer's recipes as learn now, learn later or not needed. Gathering buttons in the lower pane switch Mining, Herbalism, Skinning and Fishing between auto (from your alts), on and off.
 - Camp station recipes stay off unless you include them. Working Overtime can be set to lower the expected craft count.
 

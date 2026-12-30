@@ -189,7 +189,50 @@ end
 
 -- Walk the route from the player's skill. Intermediates are crafted when stock is short.
 -- Owned counts include mailable alts. Gathered materials stay on the shopping list but cost no gold.
-function LV.Plan(prof, skill, forced)
+-- Supply rule: a crafted trade good (a leather tier, bolt or bar that other recipes use) is bought instead of
+-- made when buying it is cheaper, or when making it would need more than LV.SUPPLY_CAP of one material.
+LV.SUPPLY_CAP = 3000
+
+local function tradeGood(id, prof)
+  local made = RM.byProduct[id] and RM.byProduct[id][1]
+  return made ~= nil and made.prof == prof and RM.byReagent[id] ~= nil
+end
+
+local function priceOf(id, flags)
+  if LV.IsGathered(id, flags) then return 0 end
+  return RM.ReagentPrice and RM.ReagentPrice(id) or nil
+end
+
+local function unitCost(id, prof, flags, seen)
+  local price = priceOf(id, flags)
+  local made = RM.byProduct[id] and RM.byProduct[id][1]
+  if made and made.prof == prof and not seen[id] then
+    seen[id] = true
+    local madeCost = 0
+    for _, g in ipairs(made.reagents) do madeCost = madeCost + g.n * unitCost(g.id, prof, flags, seen) end
+    seen[id] = nil
+    madeCost = madeCost / (made.min or 1)
+    if tradeGood(id, prof) and price then return math.min(madeCost, price) end
+    return madeCost
+  end
+  return price or 0
+end
+
+local function cheaperToBuy(prof, flags)
+  local buy = {}
+  for id in pairs(RM.byProduct or {}) do
+    if tradeGood(id, prof) then
+      local price = priceOf(id, flags)
+      local made = RM.byProduct[id][1]
+      local madeCost = 0
+      for _, g in ipairs(made.reagents) do madeCost = madeCost + g.n * unitCost(g.id, prof, flags, { [id] = true }) end
+      if price and price < madeCost / (made.min or 1) then buy[id] = true end
+    end
+  end
+  return buy
+end
+
+function LV.Plan(prof, skill, forced, buySet)
   prof = prof or LV.Profession()
   skill = skill or RM.Skill(prof) or 1
   skill = math.max(1, math.floor(skill))
@@ -228,6 +271,7 @@ function LV.Plan(prof, skill, forced)
   end
   plan.trainerOnlyTo = trainerOnlyTo or 300
   plan.route = steps
+  plan.buyInstead = buySet
   if not steps then
     plan.note = "No route is bundled for " .. prof .. "."
     return plan
@@ -249,7 +293,7 @@ function LV.Plan(prof, skill, forced)
     local short = qty - left
     stock[id] = 0
     local made = RM.byProduct[id] and RM.byProduct[id][1]
-    if made and made.prof == prof and not visiting[id] then
+    if made and made.prof == prof and not visiting[id] and not (plan.buyInstead and plan.buyInstead[id]) then
       local crafts = short / (made.min or 1)
       visiting[id] = true
       for _, g in ipairs(made.reagents) do take(g.id, g.n * crafts) end
@@ -304,6 +348,26 @@ function LV.Plan(prof, skill, forced)
       else plan.incomplete = true end
       plan.need[#plan.need + 1] = row
     end
+  end
+  if steps and buySet == nil then
+    -- Decide which crafted trade goods to buy, then plan again with that choice.
+    local buy = cheaperToBuy(prof, flags)
+    for _ = 1, 20 do
+      local trial = LV.Plan(prof, skill, steps, buy)
+      local over = {}
+      for _, row in ipairs(trial.need) do if row.qty > LV.SUPPLY_CAP then over[row.id] = true end end
+      if not next(over) then break end
+      local added = false
+      for id in pairs(RM.byProduct or {}) do
+        if not buy[id] and tradeGood(id, prof) and priceOf(id, flags) then
+          for _, g in ipairs(RM.byProduct[id][1].reagents) do
+            if over[g.id] then buy[id] = true; added = true; break end
+          end
+        end
+      end
+      if not added then break end
+    end
+    return LV.Plan(prof, skill, steps, buy)
   end
   table.sort(plan.need, function(a, b) if a.qty ~= b.qty then return a.qty > b.qty end return a.name < b.name end)
   local gate

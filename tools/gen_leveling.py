@@ -25,6 +25,22 @@ ALWAYS_STATIONS = {"Anvil", "Forge", "Cooking Fire"}
 TARGET = 300
 MAX_STEPS = 22
 BIG = 10 ** 7
+# Supply rule. A material can be bought only if a vendor sells it or the price snapshot has it, and it is not
+# bind-on-pickup or a raid drop. No single material may exceed SUPPLY_CAP over a route from 1 to 300.
+SUPPLY_CAP = 3000
+# Arcanite Bar and Enchanted Thorium Bar are tradeable and priced, but they are rare, expensive
+# specialty bars, so routes leave them out too.
+EXCLUDED = {
+    15410,  # Scale of Onyxia (Onyxia's Lair)
+    17010,  # Fiery Core (Molten Core)
+    17011,  # Lava Core (Molten Core)
+    17012,  # Core Leather (Molten Core)
+    17203,  # Sulfuron Ingot (Molten Core)
+    12360,  # Arcanite Bar (Alchemy transmute, rare crystal)
+    12655,  # Enchanted Thorium Bar (Enchanting, expensive)
+    18562,  # Elementium Ore (Blackwing Lair)
+    19017,  # Essence of the Firelord (Molten Core)
+}
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -137,6 +153,20 @@ class Model:
         self.snap = snap
         self.by_spell = {r["spell"]: r for r in recipes}
         self.produced = {r["product"] for r in recipes}
+        self.produced_trade = set()
+
+    def load_supply(self, csvdir):
+        self.bop = set()
+        path = os.path.join(csvdir, "ItemSparse.csv")
+        for r in csv.DictReader(open(path, encoding="utf-8")):
+            if r["Bonding"] == "1":
+                self.bop.add(int(r["ID"]))
+
+    def obtainable(self, item):
+        """A material qualifies if it has a vendor price or an auction price, and is not BoP or a raid drop."""
+        if item in self.bop or item in EXCLUDED:
+            return False
+        return item in self.buy or item in self.snap
 
     def price(self, item, gathered):
         if item in gathered:
@@ -206,11 +236,13 @@ class Model:
                 continue
             if learn >= TARGET:
                 continue
+            if any(not self.obtainable(j) and j not in self.produced for j, _ in r["reagents"]):
+                continue
             out.append(dict(r, learn=learn, kind=kind, estimate=est, station=st if st and st not in ALWAYS_STATIONS else None))
         return out
 
 
-def solve(cands, price_fn, mode, gathered):
+def solve(cands, price_fn, mode, gathered, model):
     """Return per-skill dominant recipe index, or None if the cap cannot be reached."""
     prob = pulp.LpProblem("route", pulp.LpMinimize)
     x = {}
@@ -237,8 +269,14 @@ def solve(cands, price_fn, mode, gathered):
         spent = pulp.lpSum(n * v for (ci, s), v in x.items() for j, n in cands[ci]["reagents"] if j == i)
         spent += pulp.lpSum(n * v for ci, v in extra.items() for j, n in cands[ci]["reagents"] if j == i)
         prob += buyv[i] + made >= spent
-        if i in produced:
+        # A crafted item may be bought instead of made when it is a trade good with a real price
+        # (leather tiers, bolts, bars). Crafted gear is never bought for skill-ups.
+        if i in produced and not (i in model.produced_trade and model.obtainable(i)):
             prob += buyv[i] == 0
+        if i not in produced or i in model.produced_trade:
+            if not model.obtainable(i) and i not in gathered:
+                prob += buyv[i] == 0
+            prob += buyv[i] <= SUPPLY_CAP
     if mode == "fewest":
         prob += pulp.lpSum(buyv[i] for i in items if i not in produced)
     else:
@@ -332,47 +370,89 @@ def simplify(steps, cands):
     return steps
 
 
-def simulate(steps, cands, start=1):
-    """Independent forward simulation. Returns raw materials, gold inputs, and reached skill."""
+def source_raw(steps, cands, model, price_fn, start=1):
+    """Forward simulation with the supply rule.
+
+    A crafted trade good (leather tier, bolt, bar) is bought instead of made when buying it is cheaper than
+    making it, or when making it would push any material past SUPPLY_CAP. Returns raw materials and reached skill.
+    """
     by_product = {}
     for r in cands:
         by_product.setdefault(r["product"], r)
-    stock = collections.Counter()
-    raw = collections.Counter()
 
-    visiting = set()
+    def unit_cost(item, seen):
+        if item in by_product and item not in seen:
+            r = by_product[item]
+            made = sum(q * unit_cost(j, seen | {item}) for j, q in r["reagents"]) / max(1, r["min"])
+            if item in model.produced_trade and model.obtainable(item):
+                p = price_fn(item)
+                return min(made, p if p is not None else made)
+            return made
+        p = price_fn(item)
+        return p if p is not None else BIG
 
-    def ensure(item, qty):
-        if item not in by_product or item in visiting:
-            raw[item] += qty
-            return
-        use = min(stock[item], qty)
-        stock[item] -= use
-        need = qty - use
-        if need <= 1e-9:
-            return
-        r = by_product[item]
-        n = need / r["min"]
-        visiting.add(item)
-        for j, q in r["reagents"]:
-            ensure(j, q * n)
-        visiting.remove(item)
-        stock[item] += n * r["min"] - need
+    def run(buy_set):
+        stock = collections.Counter()
+        raw = collections.Counter()
+        visiting = set()
 
-    skill = start
-    for st in steps:
-        if skill >= st["to"]:
-            continue
-        r = cands[st["ci"]]
-        a = max(skill, st["from"])
-        crafts = expected_crafts(r["yellow"], r["grey"], a, st["to"])
-        if crafts <= 0:
-            continue
-        for j, q in r["reagents"]:
-            need = q * crafts
-            ensure(j, need)
-        stock[r["product"]] += r["min"] * crafts
-        skill = st["to"]
+        def ensure(item, qty):
+            if item in by_product and item not in visiting and item not in buy_set:
+                use = min(stock[item], qty)
+                stock[item] -= use
+                need = qty - use
+                if need <= 1e-9:
+                    return
+                r = by_product[item]
+                n = need / r["min"]
+                visiting.add(item)
+                for j, q in r["reagents"]:
+                    ensure(j, q * n)
+                visiting.remove(item)
+                stock[item] += n * r["min"] - need
+                return
+            use = min(stock[item], qty)
+            stock[item] -= use
+            raw[item] += qty - use
+
+        skill = start
+        for st in steps:
+            if skill >= st["to"]:
+                continue
+            r = cands[st["ci"]]
+            a = max(skill, st["from"])
+            crafts = expected_crafts(r["yellow"], r["grey"], a, st["to"])
+            if crafts <= 0:
+                continue
+            for j, q in r["reagents"]:
+                ensure(j, q * crafts)
+            stock[r["product"]] += r["min"] * crafts
+            skill = st["to"]
+        return raw, skill
+
+    buy_set = set()
+    for item in by_product:
+        if item in model.produced_trade and model.obtainable(item):
+            r = by_product[item]
+            made = sum(q * unit_cost(j, {item}) for j, q in r["reagents"]) / max(1, r["min"])
+            p = price_fn(item)
+            if p is not None and p < made - 1e-9:
+                buy_set.add(item)
+    for _ in range(20):
+        raw, skill = run(buy_set)
+        over = [i for i, q in raw.items() if q > SUPPLY_CAP + 1e-6]
+        if not over:
+            break
+        # Stop converting lower materials into a trade good that is over the cap: buy that trade good instead.
+        added = False
+        for item in by_product:
+            if item in buy_set or item not in model.produced_trade or not model.obtainable(item):
+                continue
+            if any(j in over for j, _ in by_product[item]["reagents"]):
+                buy_set.add(item)
+                added = True
+        if not added:
+            break
     return raw, skill
 
 
@@ -427,6 +507,8 @@ def main():
     snap_doc = json.load(open(args.prices, encoding="utf-8"))
     snap = {int(k): int(v) for k, v in snap_doc["prices"].items()}
     model = Model(recipes, buy, hidden, starter, teach, names, stations, sources, items, era_y, classic_req, snap)
+    model.load_supply(args.csv)
+    model.produced_trade = {i for i in model.produced if items.get(i, (0, 0))[0] == 7}
 
     report = []
     routes = {}
@@ -448,12 +530,12 @@ def main():
             # Fewest materials ignores gatherers and gold.
             price_none = lambda i, g=set(): model.price(i, g)
             print("solving", prof, tag, "fewest", flush=True)
-            per = solve(base, price_none, "fewest", set())
+            per = solve(base, price_none, "fewest", set(), model)
             if not per:
                 print("FAILED fewest", prof, tag, file=sys.stderr)
                 continue
             steps = simplify(collapse(per, base), base)
-            raw, reached = simulate(steps, base)
+            raw, reached = source_raw(steps, base, model, price_none)
             if reached < TARGET:
                 print("fewest route short", prof, tag, reached, file=sys.stderr)
             routes[prof]["fewest"][tag] = steps_pack(steps, base, raw, model, set())
@@ -467,14 +549,14 @@ def main():
                 gathered = model.gathered_ids(flags)
                 price_fn = lambda i, g=gathered: model.price(i, g)
                 print("solving", prof, tag, "cheapest", mask, flush=True)
-                per = solve(base, price_fn, "cheapest", gathered)
+                per = solve(base, price_fn, "cheapest", gathered, model)
                 if not per:
                     print("FAILED cheapest", prof, tag, mask, file=sys.stderr)
                     continue
                 steps = simplify(collapse(per, base), base)
                 key = tuple((s["from"], s["to"], base[s["ci"]]["spell"]) for s in steps)
                 if key not in seen:
-                    raw, reached = simulate(steps, base)
+                    raw, reached = source_raw(steps, base, model, price_none)
                     seen[key] = steps_pack(steps, base, raw, model, gathered)
                     report.append(summarize(prof, "cheapest", tag, mask, steps, base, raw, model, gathered))
                 variants[mask] = key
@@ -569,7 +651,6 @@ def write_lua(path, routes, learn_rows, station_rows, model, snap_doc):
                     lines.append("        %s = %s," % (tag, lua_from_packed(data)))
                 else:
                     lines.append("        %s = {" % tag)
-                    lines.append("          mask = { %s }," % ", ".join(str(n) for n in data["mask"]))
                     lines.append("          routes = {")
                     for packed in data["routes"]:
                         lines.append("            %s," % lua_from_packed(packed))
