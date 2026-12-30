@@ -1,3 +1,10 @@
+## 2.3.0
+
+- Best skill-up on Materials also shows a leveling route to 300 for Tailoring, Leatherworking, Blacksmithing, Engineering, Alchemy, Cooking and First Aid. Enchanting, Mining, Herbalism, Skinning and Fishing are not covered yet.
+- Choose Cheapest or Fewest materials. Both show expected gold and material counts from your current skill. Owned mats on you and your alts reduce what is still needed. Marked gathering professions count those materials as gathered.
+- Trainer learn skills are estimates until you open a profession trainer. The guide can open beside the trainer and mark recipes the route needs. It never trains for you.
+- Camp station recipes stay off unless you include them. Working Overtime can be set to lower the expected craft count.
+
 ## 2.2.0
 
 - New dark-slate look across the guide: flat 1 px borders, a slim header band, warm dwarven gold accents, muted slate hint text and flat slate buttons in place of the red template art.

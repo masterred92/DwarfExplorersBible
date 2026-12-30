@@ -14,4 +14,5 @@ read_globals = { "Settings", "Minimap", "GetCursorPosition", "PlaySoundFile", "C
   "IsShiftKeyDown", "UnitFullName", "GetNormalizedRealmName", "GetSubZoneText", "C_Map", "UnitLevel", "NUM_CHARACTER_BANK_SLOTS",
   "GetInventoryItemID", "GetInventoryItemLink", "UnitClass", "GetXPExhaustion", "IsResting", "RAID_CLASS_COLORS",
   "AuctionHouseFrame", "ProfessionsFrame", "unpack",
+  "ClassTrainerFrame", "GetNumTrainerServices", "GetTrainerServiceInfo", "GetTrainerServiceSkillReq", "GetTrainerServiceSkillLine",
   "DropTablesData", "KennyPriceLog", "KennyMatTooltip", "LibStub", "Auctionator", "TSM_API", "AucAdvanced" }

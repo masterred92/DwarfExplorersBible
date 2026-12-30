@@ -12,7 +12,7 @@ local SCHEMA = 4
 -- bestSkillUp sorts orange > yellow > green, cheapest per skill point.
 local DEFAULTS = { sources = table.concat(P.DEFAULT_ORDER, ","), tooltip = true, altClick = true, realmShare = true, ahCut = 0.05, chainDepth = 3,
   filterKnown = false, filterMine = true, filterPriced = false, filterMakeNow = false, makeNowAlts = false, bestSkillUp = false, nativeProfit = false,
-  altTooltip = true, masterChef = 0 }
+  altTooltip = true, masterChef = 0, levelMode = "cheapest", levelStations = false, workingOvertime = 0, trainerGuide = true }
 local db, settings, char, charKey
 M.byReagent, M.byProduct, M.recipes, M.byCamp = {}, {}, {}, {}
 

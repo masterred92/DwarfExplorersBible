@@ -101,7 +101,7 @@ M.check(KennyDwarfExplorersBibleDB ~= nil, "SavedVariables table still KennyDwar
 
 local toc = io.open("DwarfExplorersBible.toc"):read("*a")
 M.check(toc:find("## Interface: 16001, 16002", 1, true) ~= nil, "TOC lists 1.60.1 and 1.60.2")
-M.check(toc:find("## Version: 2.2.0", 1, true) ~= nil, "TOC version 2.2.0")
+M.check(toc:find("## Version: 2.3.0", 1, true) ~= nil, "TOC version 2.3.0")
 local src = ""
 for _, f in ipairs({ "Compat.lua", "Core.lua", "Where.lua", "UI.lua", "UITabs.lua", "Tracker.lua", "Options.lua", "Nav.lua" }) do
   src = src .. io.open(f):read("*a")
