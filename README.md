@@ -1,6 +1,6 @@
 <p align="center"><img src="media/logo.png" alt="Dwarf Explorer's Bible logo" width="200"></p>
 
-# Dwarf Explorer's Bible (WoW: Forever) v2.2.0
+# Dwarf Explorer's Bible (WoW: Forever) v2.3.0
 
 Click the minimap icon to toggle the guide, Shift-click for budget levelling or right-click for settings. Drag to move it. Use **Settings** in the guide or **Options > AddOns > Dwarf Explorer's Bible** to adjust alerts, tooltips, sharing, upgrade range and budget. Changes save immediately.
 
@@ -101,7 +101,7 @@ In 1.6.0: where each recipe is learned ("Learn from:"), a passive fishing log wi
 - **Bags and bank:** counts per character (the bank is read while it's open and remembered). Tooltips say "You have 6 (2 bags, 4 bank)"; hold Shift for your alts' counts and the price's age.
 - **Shopping list:** add a recipe's missing mats or single items. Each line is sorted into Vendor (grouped by remembered merchant, with a copper subtotal), Grab from Alt or AH. With the Auction House open, clicking a line types its name into the AH search and runs it; nothing is ever bought for you. A line with no known price says so instead of counting as 0g. Hover a crafted item to see craft cost vs buy price when every price is known.
 - **Alts:** a roster of your characters on this realm (level, professions, gold, rested, last seen), who can craft a recipe, and who has the mats. Crafting professions show Legacy marks at 150, 225 and 300, plus the closest next mark across your characters. Recipe tooltips add one line such as `Alts: Thoric (Known), Brann (Alchemy 225)`. Click a roster row, or `/deb alts filter <name>`, to see that alt's professions in Materials without relogging. `/deb alts tooltip` hides the recipe line; `/deb alts remove <name>` forgets a deleted alt.
-- **Make now and Best skill-up:** show only what your bags and bank can craft now (optionally with your alts' mats), or sort by orange, yellow, green and cheapest per expected skill point.
+- **Make now and Best skill-up:** show only what your bags and bank can craft now (optionally with your alts' mats), or sort by orange, yellow, green and cheapest per expected skill point. Best skill-up also shows a leveling route to 300 in the lower pane for Tailoring, Leatherworking, Blacksmithing, Engineering, Alchemy, Cooking and First Aid. Pick Cheapest or Fewest materials, add the short mats to Shopping, and train at 75, 150 and 225. Enchanting, Mining, Herbalism, Skinning and Fishing are not covered yet. Trainer learn skills start as estimates and are replaced when you open a trainer. Camp stations such as a Loom stay off unless you include them. Totals are expected skill-ups, not a guarantee.
 - **Seeds:** herb seeds, the Greenhouse and the Seed Hybridizer in your bags, what each seed is reported to grow into, and whether you're ready to plant. The seed tooltip lists exact bag and slot locations ("In your bags: bag N slot M"); nothing is planted or used for you.
 - **Buy all vs mats in bags:** profit if you buy every reagent, and out-of-pocket profit using what you already hold.
 - **Remembered vendors:** every merchant you open is remembered (name, zone, subzone, crafting goods, price, limited stock). Merchants in your zone come first.

@@ -69,6 +69,7 @@ local READY = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t"
 M.READY = READY
 
 local win
+local refreshLevelGuide
 local state = { id = nil, mode = "uses", offset = 0, history = {}, list = {}, total = 0, selected = nil }
 local function hoverMode() return LAYOUT.STRIP_MODE ~= "click" end
 function M.StripLabel()
@@ -568,8 +569,41 @@ function M.Refresh()
   win.foot:SetText(("Estimates after %d%% AH cut. Prices: %s."):format(
     math.floor((s.ahCut or 0.05) * 100 + 0.5), table.concat(ns.Prices.Installed(), ", ")))
   M.RefreshShare()
-  refreshCard(); refreshRows(); refreshChain(); refreshDrops()
+  refreshCard(); refreshRows(); refreshChain(); refreshDrops(); refreshLevelGuide()
 end
+
+-- Lower pane of Best skill-up: next route step and materials still short. Text and Show/Hide only.
+refreshLevelGuide = function()
+  if not win or not win.levelGuide then return end
+  local on = M.Settings() and M.Settings().bestSkillUp and ns.Leveling
+  win.levelGuide:SetShown(on and true or false)
+  if win.chainLabel then win.chainLabel:SetShown(not on) end
+  for i = 1, LAYOUT.chainSteps do
+    if on then win.chain[i]:Hide(); win.arrows[i]:Hide() end
+  end
+  if win.dropsTitle then win.dropsTitle:SetShown(not on) end
+  if win.dropsText then win.dropsText:SetShown(not on) end
+  if win.dropsToggle then win.dropsToggle:SetShown(not on) end
+  if not on then return end
+  local plan = ns.Leveling.Plan()
+  win.levelGuide.next:SetText(ns.Leveling.NextLine(plan))
+  win.levelGuide.need:SetText(ns.Leveling.NeedLine(plan))
+  local bits = { plan.prof or "", plan.skill and ("skill " .. plan.skill) or "", plan.mode == "fewest" and "Fewest materials" or "Cheapest" }
+  if plan.gate and plan.skill < plan.gate then bits[#bits + 1] = "train at " .. plan.gate end
+  if plan.trainerOnlyTo and plan.trainerOnlyTo < 300 then bits[#bits + 1] = "trainer recipes stop at " .. plan.trainerOnlyTo end
+  win.levelGuide.note:SetText(table.concat(bits, " · "))
+  win.levelGuide.mode:SetText(plan.mode == "fewest" and "Fewest" or "Cheapest")
+  local LV = ns.Leveling
+  local trainer = LV.TrainerLine and LV.Docked() and LV.TrainerLine(plan)
+  win.levelGuide.extra:SetText(trainer or (plan.covered and LV.GatherLine() or ""))
+  for _, prof in ipairs(LV.GATHER) do
+    local b = win.levelGuide.gather[prof]
+    b:SetShown(not trainer)
+    local o = LV.GatherOverride(prof)
+    b:SetText(prof .. (o == nil and "" or (o and ": on" or ": off")))
+  end
+end
+M.RefreshLevelGuide = refreshLevelGuide
 
 -- The friendly line in the recipe well when there is nothing to list (nil when rows show).
 function M.EmptyText()
@@ -1048,7 +1082,7 @@ local function buildMaterials(mp)
   flatButton(skill)
   skill:SetSize(118, 22); skill:SetPoint("RIGHT", mode, "LEFT", -6, 0)
   skill:SetScript("OnClick", function() local s = M.Settings(); M.SetFilter("bestSkillUp", not s.bestSkillUp) end)
-  tip(skill, { "Best skill-up", "Sorts orange, then yellow, then green recipes, cheapest per skill point first. Click again for best profit first." })
+  tip(skill, { "Best skill-up", "Sorts orange, then yellow, then green recipes, cheapest per skill point first. Also shows the leveling route to 300 in the lower pane. Click again for best profit first." })
   win.skillBtn = skill
   win.hint = fontString(mp, "GameFontHighlight", 14, -LAYOUT.hintTop)
   win.hint:SetTextColor(MIST[1], MIST[2], MIST[3]); win.hint:Hide()
@@ -1190,6 +1224,57 @@ local function buildMaterials(mp)
     GameTooltip:Show()
   end)
   plus:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  -- Best skill-up also fills the lower pane with the leveling route. Built once; refresh only changes text and Show/Hide.
+  local guide = CreateFrame("Frame", nil, mp)
+  guide:SetPoint("TOPLEFT", 12, -(Y.chainTop - 2)); guide:SetSize(rowW, math.max(40, Y.footRule - Y.chainTop - 4))
+  guide:Hide()
+  guide.next = fontString(guide, "GameFontNormal", 4, -2)
+  guide.next:SetWidth(rowW - 8); guide.next:SetWordWrap(false); guide.next:SetJustifyH("LEFT"); setColor(guide.next, GOLD)
+  guide.need = fontString(guide, "GameFontHighlight", 4, -18)
+  guide.need:SetWidth(rowW - 8); guide.need:SetWordWrap(false); guide.need:SetJustifyH("LEFT")
+  guide.note = fontString(guide, "GameFontHighlight", 4, -34)
+  guide.note:SetWidth(rowW - 150); guide.note:SetWordWrap(false); guide.note:SetJustifyH("LEFT"); setColor(guide.note, MIST)
+  local function guideBtn(caption, x, fn, help)
+    local b = CreateFrame("Button", nil, guide, "UIPanelButtonTemplate")
+    flatButton(b)
+    b:SetSize(72, 18); b:SetPoint("BOTTOMRIGHT", -x, 2); b:SetText(caption)
+    b:SetScript("OnClick", fn)
+    tip(b, help)
+    return b
+  end
+  guide.shop = guideBtn("Shop", 0, function()
+    local n = ns.Leveling and ns.Leveling.AddShopping() or 0
+    if ns.Core then ns.Core.Print(n > 0 and ("added %d leveling mats to Shopping"):format(n) or "nothing to add") end
+  end, { "Shop", "Adds the route materials you and your alts still need." })
+  guide.mode = guideBtn("Cheapest", 76, function()
+    local s = M.Settings()
+    s.levelMode = s.levelMode == "fewest" and "cheapest" or "fewest"
+    M.Refresh()
+  end, { "Cheapest / Fewest", "Cheapest spends the least gold. Fewest uses the least raw materials. Both show gold and counts." })
+  guide.extra = fontString(guide, "GameFontHighlight", 4, -50)
+  guide.extra:SetWidth(rowW - 8); guide.extra:SetWordWrap(false); guide.extra:SetJustifyH("LEFT"); setColor(guide.extra, MIST)
+  -- Gathering professions: click cycles auto (from your alts), on, off.
+  guide.gather = {}
+  for i, prof in ipairs(ns.Leveling and ns.Leveling.GATHER or {}) do
+    local b = CreateFrame("Button", nil, guide, "UIPanelButtonTemplate")
+    flatButton(b)
+    b:SetSize(84, 18); b:SetPoint("BOTTOMLEFT", (i - 1) * 88, 2); b:SetText(prof)
+    b:SetScript("OnClick", function()
+      ns.Leveling.CycleGatherOverride(prof)
+      M.Refresh()
+    end)
+    tip(b, { prof, "Counts " .. prof .. " materials as gathered (free). Auto uses the gathering professions on your alts. Click to switch auto, on, off." })
+    guide.gather[prof] = b
+  end
+  guide:EnableMouse(true)
+  tip(guide, function()
+    local LV = ns.Leveling
+    if not LV then return { "Leveling route" } end
+    local plan = LV.Plan()
+    return { LV.NextLine(plan), LV.NeedLine(plan), "Expected skill-ups. Trainer learn skills are estimates until you open a trainer.",
+      LV.SkippedText(), "Click Cheapest to switch routes. Station recipes stay off unless you turn them on in settings." }
+  end)
+  win.levelGuide = guide
   -- Export / Import: line 1 is the drop string (1.2.1 reads it), line 2 your vendor and gathering sightings (DEBDATA).
   local function shareBtn(caption, right, fn, help)
     local b = CreateFrame("Button", nil, mp, "UIPanelButtonTemplate")

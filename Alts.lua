@@ -129,6 +129,20 @@ function A.LegacySummary()
   return text
 end
 
+-- Gathering professions recorded on the account. The leveling guide uses this; Alts rows stay unchanged.
+A.GATHER_PROFS = { "Mining", "Herbalism", "Skinning", "Fishing" }
+function A.Gatherers()
+  local out = {}
+  for _, ch in ipairs(A.Characters()) do
+    local profs = {}
+    for _, prof in ipairs(A.GATHER_PROFS) do
+      if ch.skills and ch.skills[prof] then profs[#profs + 1] = prof end
+    end
+    if #profs > 0 then out[#out + 1] = { name = ch.name, key = ch.key, profs = profs, isMe = ch.isMe } end
+  end
+  return out
+end
+
 -- Who can craft: one row per character with the recipe's profession or the recipe itself.
 -- target = a recipe table or an itemID (its first recipe). Rows { name, key, prof, skill, knows, isMe }, those who
 -- know it first, then highest skill. Wrong-class characters never appear.
